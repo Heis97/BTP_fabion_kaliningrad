@@ -437,7 +437,7 @@ namespace BTP
                 case "M410": case "M112": ch.KillAll(); return;
                 case "G28": ch.HomeAll(); return;
                 case "M84": case "M18":
-                    if (up.Contains("E")) { foreach (var i in AXES_E) ch.Send("num1 M587 I" + i + " Q-1"); }
+                    if (up.Contains("E")) { foreach (var i in ChanelGateway.AXES_E) ch.Send("num1 M587 I" + i + " Q-1"); }
                     else ch.Send("num1 M587 F");
                     return;
                 case "M17": ch.Send("num1 M587 W"); return;
