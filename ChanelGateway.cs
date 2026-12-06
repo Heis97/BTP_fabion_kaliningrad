@@ -13,7 +13,7 @@ namespace BTP
     // Повторяет набор методов ChanelOct / ChanelOctKlipper, чтобы окна интерфейса работали без переделки.
     //
     // Оси (номер = индекс мотора на Octopus):
-    //   0 X, 1 Y, 2 Z1, 3 Z2, 4 Z3, 5 E1, 6 E2, 7 E3.  Шприцы: 0..2.
+    //   0 X, 1 Y, 2 Z1, 3 E1, 4 Z2, 5 E2, 6 Z3, 7 E3.  Шприцы: 0..2.
     //
     // Команды шлюза — "main M...", команды платы — "num1 M...":
     //   main M598 0 / M596 <строка G-кода> / M597 0 — загрузить и запустить программу
@@ -31,7 +31,9 @@ namespace BTP
     //   num1 M579 N<канал> E<0/1> T<°C> — нагрев/охлаждение (логика на Octopus — позже)
     class ChanelGateway
     {
-        public const int AXIS_X = 0, AXIS_Y = 1, AXIS_Z1 = 2, AXIS_Z2 = 3, AXIS_Z3 = 4, AXIS_E1 = 5, AXIS_E2 = 6, AXIS_E3 = 7;
+        public const int AXIS_X = 0, AXIS_Y = 1, AXIS_Z1 = 2, AXIS_E1 = 3, AXIS_Z2 = 4, AXIS_E2 = 5, AXIS_Z3 = 6, AXIS_E3 = 7;
+        public static readonly int[] AXES_Z = { AXIS_Z1, AXIS_Z2, AXIS_Z3 };   // Z шприцев 1..3
+        public static readonly int[] AXES_E = { AXIS_E1, AXIS_E2, AXIS_E3 };   // поршни шприцев 1..3
         public const int AXES = 8;
         public const int TOOLS = 3;
 
@@ -51,12 +53,13 @@ namespace BTP
         public int ACSC_BUFFER_9 { get; set; }
         public int ACSC_AXIS_0 { get; set; } = 0;
         public int ACSC_AXIS_1 { get; set; } = 1;
-        public int ACSC_AXIS_2 { get; set; } = 2;
-        public int ACSC_AXIS_3 { get; set; } = 3;
-        public int ACSC_AXIS_4 { get; set; } = 4;
-        public int ACSC_AXIS_5 { get; set; } = 5;
-        public int ACSC_AXIS_6 { get; set; } = 6;
-        public int ACSC_AXIS_7 { get; set; } = 7;
+        // старые номера осей окон: 2..4 = Z1..Z3, 5..7 = E1..E3 (сами моторы — по константам AXIS_*)
+        public int ACSC_AXIS_2 { get; set; } = AXIS_Z1;
+        public int ACSC_AXIS_3 { get; set; } = AXIS_Z2;
+        public int ACSC_AXIS_4 { get; set; } = AXIS_Z3;
+        public int ACSC_AXIS_5 { get; set; } = AXIS_E1;
+        public int ACSC_AXIS_6 { get; set; } = AXIS_E2;
+        public int ACSC_AXIS_7 { get; set; } = AXIS_E3;
         // осей 8..16 на Fabion нет — команды по ним игнорируются
         public int ACSC_AXIS_8 { get; set; } = -1;
         public int ACSC_AXIS_9 { get; set; } = -1;
@@ -123,7 +126,7 @@ namespace BTP
         {
             if (AxisOk(axis) && axis_vel[axis] > 0) return axis_vel[axis];
             if (axis == AXIS_X || axis == AXIS_Y) return xy_vel / 60.0;
-            if (axis >= AXIS_Z1 && axis <= AXIS_Z3) return z_vel / 60.0;
+            if (axis == AXIS_Z1 || axis == AXIS_Z2 || axis == AXIS_Z3) return z_vel / 60.0;
             return e_vel / 60.0;
         }
 
@@ -434,7 +437,7 @@ namespace BTP
                 case "M410": case "M112": ch.KillAll(); return;
                 case "G28": ch.HomeAll(); return;
                 case "M84": case "M18":
-                    if (up.Contains("E")) { for (int i = 5; i < 8; i++) ch.Send("num1 M587 I" + i + " Q-1"); }
+                    if (up.Contains("E")) { foreach (var i in AXES_E) ch.Send("num1 M587 I" + i + " Q-1"); }
                     else ch.Send("num1 M587 F");
                     return;
                 case "M17": ch.Send("num1 M587 W"); return;

@@ -43,7 +43,7 @@ namespace Connection
         public double[] PosMachine = new double[3];     // машинные (X Y Z активного)
         public double[] PosTool = new double[3];        // система печати
         public string CoordSystem = "";
-        public double[] MotorMm = new double[8];        // 0 X, 1 Y, 2..4 Z1..Z3, 5..7 E1..E3 (машинные, мм)
+        public double[] MotorMm = new double[8];        // по номеру мотора: 0 X, 1 Y, 2 Z1, 3 E1, 4 Z2, 5 E2, 6 Z3, 7 E3 (машинные, мм)
         public long[] MotorSteps = new long[8];
 
         public DateTime LastUpdate = DateTime.MinValue;
@@ -296,7 +296,11 @@ namespace Connection
                     s.MotorMm[0] = s.PosMachine[0];
                     s.MotorMm[1] = s.PosMachine[1];
                     if (t.Length >= k + 7)
-                        for (int i = 0; i < 6; i++) s.MotorMm[2 + i] = D(t[k + 1 + i]);
+                    {
+                        // шлюз шлёт по порядку Z1 Z2 Z3 E1 E2 E3 — раскладываем по номерам моторов
+                        int[] motorOfField = { 2, 4, 6, 3, 5, 7 };   // Z1 Z2 Z3 E1 E2 E3
+                        for (int i = 0; i < 6; i++) s.MotorMm[motorOfField[i]] = D(t[k + 1 + i]);
+                    }
                 }
                 s.LastUpdate = DateTime.Now;
             }
