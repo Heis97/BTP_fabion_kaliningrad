@@ -277,7 +277,7 @@ namespace BTP
 
         // Fabion: диапазоны уставок
         public const double SYRINGE_T_MIN = 5, SYRINGE_T_MAX = 37;   // шприц — Пельтье, греет и охлаждает
-        public const double BED_T_MIN = 25, BED_T_MAX = 27;          // стол — нагреватель PA1, только нагрев
+        public const double BED_T_MIN = 25, BED_T_MAX = 37;          // стол — нагреватель PA1, только нагрев
 
         // Шприц: Пельтье на Octopus (M579: T — уставка, E — вкл/выкл)
         public void SetSyringeTemperature(double temp, bool on)
