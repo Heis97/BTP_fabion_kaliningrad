@@ -60,9 +60,14 @@ namespace BTP
                 var cap = new Label { Text = "Шприц " + (i + 1), AutoSize = false, Size = new Size(95, 30), Location = new Point(10, y + 8) };
                 var bar = new TrackBar
                 {
-                    Minimum = 0, Maximum = 180, Value = 90,
-                    TickFrequency = 15, SmallChange = 1, LargeChange = 15,
-                    Size = new Size(330, 45), Location = new Point(105, y),
+                    Minimum = 0,
+                    Maximum = 180,
+                    Value = 90,
+                    TickFrequency = 15,
+                    SmallChange = 1,
+                    LargeChange = 15,
+                    Size = new Size(330, 45),
+                    Location = new Point(105, y),
                     Tag = i,
                 };
                 var val = new Label { Text = "90°", AutoSize = false, Size = new Size(70, 30), Location = new Point(440, y + 8), TextAlign = ContentAlignment.MiddleRight };
@@ -79,6 +84,7 @@ namespace BTP
             }
             Controls.Add(gb);
             gb.BringToFront();
+            AddLaserPanel(gb);
 
             // При перетаскивании слайдер даёт десятки событий — отправляем не чаще 20 раз в секунду,
             // и только если угол изменился.
@@ -97,6 +103,56 @@ namespace BTP
                 }
             };
             servoTimer.Start();
+        }
+
+        //---------------- Fabion: лучи лазерной системы калибровки сопла ----------------
+        // Датчики на PB8 / PB9: 1 — луч цел, 0 — луч перекрыт (например, соплом).
+        readonly Label[] laserBoxes = new Label[2];
+        void AddLaserPanel(GroupBox servoGb)
+        {
+            var gb = new GroupBox
+            {
+                Name = "laser_gp",
+                Text = "Лазерная система",
+                Font = new Font("Segoe UI", 12f),
+                Size = new Size(servoGb.Width, 75),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+            };
+            gb.Location = new Point(servoGb.Left, servoGb.Top - gb.Height - 8);
+            for (int i = 0; i < 2; i++)
+            {
+                var cap = new Label { Text = "Луч " + (i + 1), AutoSize = false, Size = new Size(70, 30), Location = new Point(10 + i * 255, 33) };
+                var box = new Label
+                {
+                    Text = "—",
+                    AutoSize = false,
+                    Size = new Size(165, 30),
+                    Location = new Point(80 + i * 255, 30),
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    BackColor = SystemColors.ControlLight,
+                };
+                laserBoxes[i] = box;
+                gb.Controls.Add(cap);
+                gb.Controls.Add(box);
+            }
+            Controls.Add(gb);
+            gb.BringToFront();
+        }
+        void UpdateLaserPanel()
+        {
+            if (ConnectionData.Value == null || laserBoxes[0] == null) return;
+            var st = ConnectionData.Value.State;
+            bool fresh = ConnectionData.Value.client.Connected && (DateTime.Now - st.LastUpdate).TotalSeconds < 2;
+            for (int i = 0; i < 2; i++)
+            {
+                string text; Color c;
+                if (!fresh) { text = "нет данных"; c = SystemColors.ControlLight; }
+                else if (st.Lasers[i]) { text = "цел"; c = Color.LightGreen; }
+                else { text = "ПЕРЕКРЫТ"; c = Color.Red; }
+                if (laserBoxes[i].Text != text) laserBoxes[i].Text = text;
+                if (laserBoxes[i].BackColor != c) laserBoxes[i].BackColor = c;
+            }
         }
 
         // Fabion: раскладка меток координат. Вызывается в конструкторе и после смены языка
@@ -207,7 +263,7 @@ namespace BTP
         double OffsetGl = 0;
         double TimerTime = 0;
         double StopTime = 0;
-        
+
 
 
         void Reload(string param)
@@ -215,6 +271,7 @@ namespace BTP
 
             vels_GP.Enabled = true;
             UpdatePistonEndstopMarks();
+            UpdateLaserPanel();
 
             #region endstop_color
             if (ConnectionData.XRLimit)
@@ -313,186 +370,186 @@ namespace BTP
         }
 
         int StartTool;
-/*
-        // Обновление данных на экране 
-        void UpdateData()
-        {
-            while (true)
-            {
-                try
+        /*
+                // Обновление данных на экране 
+                void UpdateData()
                 {
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_0, ConnectionData.SetXYVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_1, ConnectionData.SetXYVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_2, ConnectionData.SetZVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_3, ConnectionData.SetZVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_4, ConnectionData.SetZVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_5, ConnectionData.SetZVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_6, ConnectionData.SetZVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_7, ConnectionData.SetPtVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_8, ConnectionData.SetPtVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_9, ConnectionData.SetPtVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_14, ConnectionData.SetPFVel);
-                    ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_15, ConnectionData.SetPFVel);
-
-                    MachinePosX.Text = string.Format("{0:F2}", ConnectionData.FeedBackX );
-                    MachinePosY.Text = string.Format("{0:F2}", ConnectionData.FeedBackY);
-                    S1ZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS1);
-                    S2ZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS2);
-                    S3ZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS3);
-                    SpZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZSp);
-                    PFZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZPF);
-                    XToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackX + ConnectionData.XOffset);
-                    YToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackY + ConnectionData.YOffset);
-                                     
-                    switch (head)
+                    while (true)
                     {
-                        case 1:
-                            ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS1 + ConnectionData.ZOffset);
-                            break;
-                        case 2:
-                            ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS2 + ConnectionData.ZOffset);
-                            break;
-                        case 3:
-                            ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS3 + ConnectionData.ZOffset);
-                            break;
-                        case 4:
-                            ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZSp + ConnectionData.ZOffset);
-                            break;
-                        case 5:
-                            ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZPF + ConnectionData.ZOffset);
-                            break;
-                        default:
-                            break;
+                        try
+                        {
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_0, ConnectionData.SetXYVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_1, ConnectionData.SetXYVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_2, ConnectionData.SetZVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_3, ConnectionData.SetZVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_4, ConnectionData.SetZVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_5, ConnectionData.SetZVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_6, ConnectionData.SetZVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_7, ConnectionData.SetPtVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_8, ConnectionData.SetPtVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_9, ConnectionData.SetPtVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_14, ConnectionData.SetPFVel);
+                            ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_15, ConnectionData.SetPFVel);
+
+                            MachinePosX.Text = string.Format("{0:F2}", ConnectionData.FeedBackX );
+                            MachinePosY.Text = string.Format("{0:F2}", ConnectionData.FeedBackY);
+                            S1ZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS1);
+                            S2ZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS2);
+                            S3ZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS3);
+                            SpZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZSp);
+                            PFZPosition.Text = string.Format("{0:F2}", ConnectionData.FeedBackZPF);
+                            XToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackX + ConnectionData.XOffset);
+                            YToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackY + ConnectionData.YOffset);
+
+                            switch (head)
+                            {
+                                case 1:
+                                    ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS1 + ConnectionData.ZOffset);
+                                    break;
+                                case 2:
+                                    ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS2 + ConnectionData.ZOffset);
+                                    break;
+                                case 3:
+                                    ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZS3 + ConnectionData.ZOffset);
+                                    break;
+                                case 4:
+                                    ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZSp + ConnectionData.ZOffset);
+                                    break;
+                                case 5:
+                                    ZToolPos.Text = string.Format("{0:F2}", ConnectionData.FeedBackZPF + ConnectionData.ZOffset);
+                                    break;
+                                default:
+                                    break;
+                            }
+
+                            if (ConnectionData.XRLimit)
+                                {
+                                    XRL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    XRL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.XLLimit)
+                                {
+                                    XLL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    XLL.BackColor = SystemColors.Control;
+                                }
+
+                            if (ConnectionData.YRLimit)
+                                {
+                                    YRL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    YRL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.YLLimit)
+                                {
+                                    YLL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    YLL.BackColor = SystemColors.Control;
+                                }
+
+                            if (ConnectionData.ZS1RLimit)
+                                {
+                                    ZS1RL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZS1RL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.ZS1LLimit)
+                                {
+                                    ZS1LL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZS1LL.BackColor = SystemColors.Control;
+                                }
+
+                            if (ConnectionData.ZS2RLimit)
+                                {
+                                    ZS2RL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZS2RL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.ZS2LLimit)
+                                {
+                                    ZS2LL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZS2LL.BackColor = SystemColors.Control;
+                                }
+
+                            if (ConnectionData.ZS3RLimit)
+                                {
+                                    ZS3RL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZS3RL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.ZS3LLimit)
+                                {
+                                    ZS3LL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZS3LL.BackColor = SystemColors.Control;
+                                }
+
+                            if (ConnectionData.ZSpRLimit)
+                                {
+                                    ZSpRL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZSpRL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.ZSpLLimit)
+                            {
+                                    ZSpLL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZSpLL.BackColor = SystemColors.Control;
+                                }
+
+                            if (ConnectionData.ZPFRLimit)
+                                {
+                                    ZPFRL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZPFRL.BackColor = SystemColors.Control;
+                                }
+                            if (ConnectionData.ZPFLLimit)
+                                {
+                                    ZPFLL.BackColor = Color.Red;
+                                }
+                            else
+                                {
+                                    ZPFLL.BackColor = SystemColors.Control;
+                                }
+                        }
+                        catch (Exception Ex)
+                        {
+                            MessageBox.Show(Ex.Message);
+                        }
+                        Thread.Sleep(100);
                     }
 
-                    if (ConnectionData.XRLimit)
-                        {
-                            XRL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            XRL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.XLLimit)
-                        {
-                            XLL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            XLL.BackColor = SystemColors.Control;
-                        }
-
-                    if (ConnectionData.YRLimit)
-                        {
-                            YRL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            YRL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.YLLimit)
-                        {
-                            YLL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            YLL.BackColor = SystemColors.Control;
-                        }
-
-                    if (ConnectionData.ZS1RLimit)
-                        {
-                            ZS1RL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZS1RL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.ZS1LLimit)
-                        {
-                            ZS1LL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZS1LL.BackColor = SystemColors.Control;
-                        }
-
-                    if (ConnectionData.ZS2RLimit)
-                        {
-                            ZS2RL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZS2RL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.ZS2LLimit)
-                        {
-                            ZS2LL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZS2LL.BackColor = SystemColors.Control;
-                        }
-
-                    if (ConnectionData.ZS3RLimit)
-                        {
-                            ZS3RL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZS3RL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.ZS3LLimit)
-                        {
-                            ZS3LL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZS3LL.BackColor = SystemColors.Control;
-                        }
-
-                    if (ConnectionData.ZSpRLimit)
-                        {
-                            ZSpRL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZSpRL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.ZSpLLimit)
-                    {
-                            ZSpLL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZSpLL.BackColor = SystemColors.Control;
-                        }
-
-                    if (ConnectionData.ZPFRLimit)
-                        {
-                            ZPFRL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZPFRL.BackColor = SystemColors.Control;
-                        }
-                    if (ConnectionData.ZPFLLimit)
-                        {
-                            ZPFLL.BackColor = Color.Red;
-                        }
-                    else
-                        {
-                            ZPFLL.BackColor = SystemColors.Control;
-                        }
                 }
-                catch (Exception Ex)
-                {
-                    MessageBox.Show(Ex.Message);
-                }
-                Thread.Sleep(100);
-            }
-
-        }
-*/
+        */
         int[] axes;                              // Массив осей для совместного перемещения
         int[] axes_zero;
         int[] directions;                       // Массив направлений движения для совместного перемещения
@@ -500,14 +557,14 @@ namespace BTP
         int head;                               // Номер головы по оси Z
         int prev_head;                          // Предыдущая голова
 
-         // Установка скорости по оси X и Y
+        // Установка скорости по оси X и Y
         private void XYVelocity_Scroll(object sender, EventArgs e)
         {
             ConnectionData.SetXYVel = (double)XYVelocity.Value / 100 * ConnectionData.MaxXYVel;
             XYVelocityTB.Text = string.Format("{0:F2}", ConnectionData.SetXYVel);
 
             ConnectionData.Value.xy_vel = ConnectionData.SetXYVel * 60;
-;
+            ;
         }
 
         private void Zvelocity_Scroll(object sender, EventArgs e)
@@ -554,7 +611,7 @@ namespace BTP
                         -1
                   };
         }
-        private void moveAxis(int axis,int type_moving,double dist)
+        private void moveAxis(int axis, int type_moving, double dist)
         {
             try
             {
@@ -565,12 +622,12 @@ namespace BTP
             {
                 ErorMsg(Ex);
             }
-            
+
         }
 
         private void jogAxis(int axis, double veloc)
         {
-            
+
             try
             {
                 ConnectionData.Value.Jog(axis, veloc);
@@ -579,34 +636,34 @@ namespace BTP
             {
                 ErorMsg(Ex);
             }
-            
+
         }
 
         private void XPos001_Click(object sender, EventArgs e)
         {
-            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  0.01);
+            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 0.01);
         }
 
 
         private void Xpos01_Click(object sender, EventArgs e)
         {
-            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  0.1);
+            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 0.1);
         }
 
         private void PosX1_Click(object sender, EventArgs e)
         {
-            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  1);
+            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 1);
         }
 
         private void PosX10_Click(object sender, EventArgs e)
         {
-            Console.WriteLine("moveAx "+X + " " + (int)ConnectionData.Value.ACSC_AMF_RELATIVE + " ");
-            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  10);
+            Console.WriteLine("moveAx " + X + " " + (int)ConnectionData.Value.ACSC_AMF_RELATIVE + " ");
+            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 10);
         }
 
         private void XMin001_Click(object sender, EventArgs e)
         {
-            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  -0.01);
+            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -0.01);
         }
 
         private void XMin10_Click(object sender, EventArgs e)
@@ -621,47 +678,47 @@ namespace BTP
 
         private void XMin1_Click(object sender, EventArgs e)
         {
-            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  -1);
+            moveAxis(X, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -1);
         }
 
         private void YNeg001_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  -0.01);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -0.01);
         }
 
         private void YNeg01_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  -0.1);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -0.1);
         }
 
         private void YNeg1_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  -1);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -1);
         }
 
         private void YNeg10_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  -10);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -10);
         }
 
         private void YPos001_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  0.01);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 0.01);
         }
 
         private void YPos01_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  0.1);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 0.1);
         }
 
         private void YPos1_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  1);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 1);
         }
 
         private void YPos10_Click(object sender, EventArgs e)
         {
-            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,  10);
+            moveAxis(Y, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, 10);
         }
 
         private void LBBtn_MouseUp(object sender, MouseEventArgs e)
@@ -882,7 +939,7 @@ namespace BTP
                 S2GB.Enabled = false;
                 S3GB.Enabled = false;
             }
-            
+
         }
 
         private void S2Btn_Click(object sender, EventArgs e)
@@ -896,7 +953,7 @@ namespace BTP
                 S1GB.Enabled = false;
                 S2GB.Enabled = true;
                 S3GB.Enabled = false;
-            }            
+            }
         }
 
         private void S3Btn_Click(object sender, EventArgs e)
@@ -912,7 +969,7 @@ namespace BTP
                 S3GB.Enabled = true;
 
             }
-            
+
         }
 
 
@@ -1108,12 +1165,12 @@ namespace BTP
                 PtVelocity.Value = (int)(100 * ConnectionData.SetPtVel / ConnectionData.MaxPtVel);
 
                 XYVelocityTB.Text = string.Format("{0:F2}", ConnectionData.SetXYVel);
-                ZVelocityTB.Text =  string.Format("{0:F2}", ConnectionData.SetZVel);
+                ZVelocityTB.Text = string.Format("{0:F2}", ConnectionData.SetZVel);
                 PtVelocityTB.Text = string.Format("{0:F2}", ConnectionData.SetPtVel);
 
-                S1DiamTB.Text =     string.Format("{0:F2}", ConnectionData.S1Diameter);
-                S2DiamTB.Text =     string.Format("{0:F2}", ConnectionData.S2Diameter);
-                S3DiamTB.Text =     string.Format("{0:F2}", ConnectionData.S3Diameter);
+                S1DiamTB.Text = string.Format("{0:F2}", ConnectionData.S1Diameter);
+                S2DiamTB.Text = string.Format("{0:F2}", ConnectionData.S2Diameter);
+                S3DiamTB.Text = string.Format("{0:F2}", ConnectionData.S3Diameter);
 
                 S1DiamPrTB.Text = string.Format("{0:F0}", ConnectionData.S1ProcDiameter);
                 S2DiamPrTB.Text = string.Format("{0:F0}", ConnectionData.S2ProcDiameter);
@@ -1150,7 +1207,7 @@ namespace BTP
                 ConnectionData.Value.WriteVariable(ConnectionData.S3Diameter * ConnectionData.S3ProcDiameter / 100, "S3Diameter", ConnectionData.Value.ACSC_NONE);
             }
         }
-         
+
         private void XYVelocityTB_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Enter)
@@ -1241,7 +1298,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.Jog(ConnectionData.Value.ACSC_AMF_VELOCITY, ConnectionData.Value.ACSC_AXIS_5, ConnectionData.SetZVel);
+                    // ConnectionData.Value.Jog(ConnectionData.Value.ACSC_AMF_VELOCITY, ConnectionData.Value.ACSC_AXIS_5, ConnectionData.SetZVel);
                 }
                 catch (COMException Ex)
                 {
@@ -1261,7 +1318,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.Jog(ConnectionData.Value.ACSC_AMF_VELOCITY, ConnectionData.Value.ACSC_AXIS_6, ConnectionData.SetZVel);
+                    // ConnectionData.Value.Jog(ConnectionData.Value.ACSC_AMF_VELOCITY, ConnectionData.Value.ACSC_AXIS_6, ConnectionData.SetZVel);
                 }
                 catch (COMException Ex)
                 {
@@ -1332,7 +1389,7 @@ namespace BTP
 
         private void JogZPfMin_MouseUp(object sender, MouseEventArgs e)
         {
-           // ConnectionData.Value.Kill(ConnectionData.Value.ACSC_AXIS_6);
+            // ConnectionData.Value.Kill(ConnectionData.Value.ACSC_AXIS_6);
         }
 
         private void ZS2Pos10_Click(object sender, EventArgs e)
@@ -1354,7 +1411,7 @@ namespace BTP
 
         private void ZS2Min001_Click(object sender, EventArgs e)
         {
-            moveAxis(Z2, (int)ConnectionData.Value.ACSC_AMF_RELATIVE,-0.01);
+            moveAxis(Z2, (int)ConnectionData.Value.ACSC_AMF_RELATIVE, -0.01);
         }
 
         private void ZS2Min01_Click(object sender, EventArgs e)
@@ -1463,7 +1520,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, 0.01);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, 0.01);
                 }
                 catch (COMException Ex)
                 {
@@ -1493,7 +1550,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, -0.1);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, -0.1);
                 }
                 catch (COMException Ex)
                 {
@@ -1508,7 +1565,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, -1);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, -1);
                 }
                 catch (COMException Ex)
                 {
@@ -1523,7 +1580,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, -10);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_5, -10);
                 }
                 catch (COMException Ex)
                 {
@@ -1538,7 +1595,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, 10);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, 10);
                 }
                 catch (COMException Ex)
                 {
@@ -1613,7 +1670,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, -0.1);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, -0.1);
                 }
                 catch (COMException Ex)
                 {
@@ -1628,7 +1685,7 @@ namespace BTP
             {
                 try
                 {
-                  //  ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, -1);
+                    //  ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, -1);
                 }
                 catch (COMException Ex)
                 {
@@ -1643,7 +1700,7 @@ namespace BTP
             {
                 try
                 {
-                   // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, -10);
+                    // ConnectionData.Value.ToPoint(ConnectionData.Value.ACSC_AMF_RELATIVE, ConnectionData.Value.ACSC_AXIS_6, -10);
                 }
                 catch (COMException Ex)
                 {
@@ -1768,7 +1825,7 @@ namespace BTP
         #endregion
         private void moveDisp(int axis, string diam, double volume)
         {
-            
+
             try
             {
                 double Dia = Convert.ToDouble(diam);
@@ -1779,7 +1836,7 @@ namespace BTP
             {
                 ErorMsg(Ex);
             }
-            
+
         }
         #region disp_but
         private void S1PistPos100_Click(object sender, EventArgs e)
@@ -1854,7 +1911,7 @@ namespace BTP
 
         private void S2PistMin10_Click(object sender, EventArgs e)
         {
-            moveDisp(F2, S2DiamTB.Text,-10);
+            moveDisp(F2, S2DiamTB.Text, -10);
         }
 
         private void S2PistMin100_Click(object sender, EventArgs e)
@@ -1879,7 +1936,7 @@ namespace BTP
 
         private void S3PistPos01_Click(object sender, EventArgs e)
         {
-            moveDisp(F3, S3DiamTB.Text,0.1);
+            moveDisp(F3, S3DiamTB.Text, 0.1);
         }
 
         private void S3PistMin01_Click(object sender, EventArgs e)
@@ -1914,7 +1971,7 @@ namespace BTP
                     Preeflow_Timer.Enabled = true;
                     StopTime = (4 * 100 / (Math.PI * Math.Pow(ConnectionData.PF1Diameter, 2)) / ConnectionData.SetPFVel / 60 * 100);
                     ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * (1 - cnt), "XPF1", ConnectionData.Value.ACSC_NONE);
-                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2",       ConnectionData.Value.ACSC_NONE);
+                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2", ConnectionData.Value.ACSC_NONE);
                 }
                 catch (COMException Ex)
                 {
@@ -1935,7 +1992,7 @@ namespace BTP
                     Preeflow_Timer.Enabled = true;
                     StopTime = (4 * 10 / (Math.PI * Math.Pow(ConnectionData.PF1Diameter, 2)) / ConnectionData.SetPFVel / 60 * 100);
                     ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * (1 - cnt), "XPF1", ConnectionData.Value.ACSC_NONE);
-                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2",       ConnectionData.Value.ACSC_NONE);
+                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2", ConnectionData.Value.ACSC_NONE);
                 }
                 catch (COMException Ex)
                 {
@@ -1956,7 +2013,7 @@ namespace BTP
                     Preeflow_Timer.Enabled = true;
                     StopTime = (4 * 1 / (Math.PI * Math.Pow(ConnectionData.PF1Diameter, 2)) / ConnectionData.SetPFVel / 60 * 100);
                     ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * (1 - cnt), "XPF1", ConnectionData.Value.ACSC_NONE);
-                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2",       ConnectionData.Value.ACSC_NONE);
+                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2", ConnectionData.Value.ACSC_NONE);
                 }
                 catch (COMException Ex)
                 {
@@ -1977,7 +2034,7 @@ namespace BTP
                     Preeflow_Timer.Enabled = true;
                     StopTime = (4 * 0.1 / (Math.PI * Math.Pow(ConnectionData.PF1Diameter, 2)) / ConnectionData.SetPFVel / 60 * 100);
                     ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * (1 - cnt), "XPF1", ConnectionData.Value.ACSC_NONE);
-                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2",       ConnectionData.Value.ACSC_NONE);
+                    ConnectionData.Value.WriteVariable(ConnectionData.SetPFVel * cnt, "XPF2", ConnectionData.Value.ACSC_NONE);
                 }
                 catch (COMException Ex)
                 {
@@ -1998,7 +2055,7 @@ namespace BTP
                     Preeflow_Timer.Enabled = true;
                     StopTime = (4 * 0.1 / (Math.PI * Math.Pow(ConnectionData.PF1Diameter, 2)) / ConnectionData.SetPFVel / 60 * 100);
                     ConnectionData.Value.WriteVariable(-ConnectionData.SetPFVel * (1 - cnt), "XPF1", ConnectionData.Value.ACSC_NONE);
-                    ConnectionData.Value.WriteVariable(-ConnectionData.SetPFVel * cnt, "XPF2",       ConnectionData.Value.ACSC_NONE);
+                    ConnectionData.Value.WriteVariable(-ConnectionData.SetPFVel * cnt, "XPF2", ConnectionData.Value.ACSC_NONE);
                 }
                 catch (COMException Ex)
                 {
@@ -2019,7 +2076,7 @@ namespace BTP
                     Preeflow_Timer.Enabled = true;
                     StopTime = (4 * 1 / (Math.PI * Math.Pow(ConnectionData.PF1Diameter, 2)) / ConnectionData.SetPFVel / 60 * 100);
                     ConnectionData.Value.WriteVariable(-ConnectionData.SetPFVel * (1 - cnt), "XPF1", ConnectionData.Value.ACSC_NONE);
-                    ConnectionData.Value.WriteVariable(-ConnectionData.SetPFVel * cnt, "XPF2",       ConnectionData.Value.ACSC_NONE);
+                    ConnectionData.Value.WriteVariable(-ConnectionData.SetPFVel * cnt, "XPF2", ConnectionData.Value.ACSC_NONE);
 
                 }
                 catch (COMException Ex)
@@ -2094,7 +2151,7 @@ namespace BTP
             {
                 try
                 {
-                    if(S1HomeBtn.BackColor == Color.YellowGreen)
+                    if (S1HomeBtn.BackColor == Color.YellowGreen)
                     {
                         S1HomeBtn.BackColor = SystemColors.Control;
                     }
@@ -2211,7 +2268,7 @@ namespace BTP
                     ConnectionData.Value.zeroDisp(Z1);
                     S1GetZeroBtn.BackColor = Color.YellowGreen;
                     S2GetZeroBtn.BackColor = SystemColors.Control;
-                    S3GetZeroBtn.BackColor = SystemColors.Control;                   
+                    S3GetZeroBtn.BackColor = SystemColors.Control;
                 }
                 catch (COMException Ex)
                 {
@@ -2256,13 +2313,13 @@ namespace BTP
             }
         }
 
- /*       void Calibration(int Axis, double Point)
-        {
-            ConnectionData.Value.ExtToPoint(ConnectionData.Value.ACSC_AMF_VELOCITY, Axis, Point, ConnectionData.CalVelocityZ, ConnectionData.CalVelocityZ);
-            ConnectionData.Value.WaitMotionEnd(Axis, 10000);
-            ConnectionData.Value.ExtToPointM(ConnectionData.Value.ACSC_AMF_VELOCITY, axi
-        }
-        */
+        /*       void Calibration(int Axis, double Point)
+               {
+                   ConnectionData.Value.ExtToPoint(ConnectionData.Value.ACSC_AMF_VELOCITY, Axis, Point, ConnectionData.CalVelocityZ, ConnectionData.CalVelocityZ);
+                   ConnectionData.Value.WaitMotionEnd(Axis, 10000);
+                   ConnectionData.Value.ExtToPointM(ConnectionData.Value.ACSC_AMF_VELOCITY, axi
+               }
+               */
         private void S1CalibrateBtn_Click(object sender, EventArgs e)
         {
             if (ConnectionData.bConnected)
@@ -2459,7 +2516,7 @@ namespace BTP
         {
             try
             {
-               // UpdateDataThread.Abort();//прерываем поток
+                // UpdateDataThread.Abort();//прерываем поток
             }
             catch
             {
@@ -2583,35 +2640,35 @@ namespace BTP
         private void S2DiamPrTB_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Enter)
-                {
-                    ConnectionData.S2Diameter = Convert.ToDouble(S2DiamTB.Text);
-                    ConnectionData.S2ProcDiameter = Convert.ToDouble(S2DiamPrTB.Text);
-                    ConnectionData.Value.WriteVariable(ConnectionData.S2Diameter * ConnectionData.S2ProcDiameter / 100, "S2Diameter", ConnectionData.Value.ACSC_NONE);
-                }
+            {
+                ConnectionData.S2Diameter = Convert.ToDouble(S2DiamTB.Text);
+                ConnectionData.S2ProcDiameter = Convert.ToDouble(S2DiamPrTB.Text);
+                ConnectionData.Value.WriteVariable(ConnectionData.S2Diameter * ConnectionData.S2ProcDiameter / 100, "S2Diameter", ConnectionData.Value.ACSC_NONE);
+            }
         }
 
         private void S3DiamPrTB_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Enter)
-                {
-                    ConnectionData.S3Diameter = Convert.ToDouble(S3DiamTB.Text);
-                    ConnectionData.S3ProcDiameter = Convert.ToDouble(S3DiamPrTB.Text);
-                    ConnectionData.Value.WriteVariable(ConnectionData.S3Diameter * ConnectionData.S3ProcDiameter / 100, "S3Diameter", ConnectionData.Value.ACSC_NONE);
-                }
+            {
+                ConnectionData.S3Diameter = Convert.ToDouble(S3DiamTB.Text);
+                ConnectionData.S3ProcDiameter = Convert.ToDouble(S3DiamPrTB.Text);
+                ConnectionData.Value.WriteVariable(ConnectionData.S3Diameter * ConnectionData.S3ProcDiameter / 100, "S3Diameter", ConnectionData.Value.ACSC_NONE);
+            }
         }
 
         private void S1DiamPrTB_KeyPress(object sender, KeyPressEventArgs e)
         {
-                if (e.KeyChar == ',')
-                    e.KeyChar = '.';
-                if (e.KeyChar != 22)
-                    e.Handled = !Char.IsDigit(e.KeyChar) && (e.KeyChar != '.' || (((TextBox)sender).Text.Contains(".") && !((TextBox)sender).SelectedText.Contains("."))) && e.KeyChar != (char)Keys.Back;
-                else
-                {
-                    double d;
-                    e.Handled = !double.TryParse(Clipboard.GetText(), out d) || (d < 0 && (((TextBox)sender).SelectionStart != 0 || ((TextBox)sender).Text.Contains("-") && !((TextBox)sender).SelectedText.Contains("-"))) || ((d - (int)d) != 0 && ((TextBox)sender).Text.Contains(",") && !((TextBox)sender).SelectedText.Contains(","));
-                    MessageBox.Show(Dict.LangStrings.InsertBuffer);
-                }
+            if (e.KeyChar == ',')
+                e.KeyChar = '.';
+            if (e.KeyChar != 22)
+                e.Handled = !Char.IsDigit(e.KeyChar) && (e.KeyChar != '.' || (((TextBox)sender).Text.Contains(".") && !((TextBox)sender).SelectedText.Contains("."))) && e.KeyChar != (char)Keys.Back;
+            else
+            {
+                double d;
+                e.Handled = !double.TryParse(Clipboard.GetText(), out d) || (d < 0 && (((TextBox)sender).SelectionStart != 0 || ((TextBox)sender).Text.Contains("-") && !((TextBox)sender).SelectedText.Contains("-"))) || ((d - (int)d) != 0 && ((TextBox)sender).Text.Contains(",") && !((TextBox)sender).SelectedText.Contains(","));
+                MessageBox.Show(Dict.LangStrings.InsertBuffer);
+            }
         }
 
         private void S2DiamPrTB_KeyPress(object sender, KeyPressEventArgs e)
@@ -2642,7 +2699,7 @@ namespace BTP
             }
         }
 
-        
+
     }
 }
 
