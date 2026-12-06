@@ -29,6 +29,7 @@ namespace Connection
         public bool WaitingTemp;        // ожидание температуры
 
         public bool[] Lasers = { true, true };          // true = луч цел
+        public int[] SyrEnd = { 1, 1, 1 };              // концевики шприцев SYR_END1..3: сырой уровень пина (0/1)
         public bool[] Endstops = new bool[8];           // true = сработал
         public double Temperature;                      // °C — шприц (датчик TH0, Пельтье)
         public double BedTemperature;                   // °C — стол (датчик TB)
@@ -52,6 +53,7 @@ namespace Connection
         {
             var s = (GatewayState)MemberwiseClone();
             s.Lasers = (bool[])Lasers.Clone();
+            s.SyrEnd = (int[])SyrEnd.Clone();
             s.Endstops = (bool[])Endstops.Clone();
             s.NozzleSearch = (int[])NozzleSearch.Clone();
             s.PosCurrent = (double[])PosCurrent.Clone();
@@ -263,6 +265,8 @@ namespace Connection
                 {
                     s.Lasers[0] = Digit(t[6], 0) == 1;
                     s.Lasers[1] = Digit(t[6], 1) == 1;
+                    // Fabion: после двух лазеров — концевики шприцев SYR_END1..3 (если прошивка их шлёт)
+                    for (int i = 0; i < 3; i++) s.SyrEnd[i] = t[6].Length > 2 + i ? Digit(t[6], 2 + i) : 1;
                     for (int i = 0; i < 8; i++) s.Endstops[i] = Digit(t[7], i) == 1;
                     s.Temperature = D(t[8]) / 100.0;
                     for (int i = 0; i < 3; i++) s.NozzleSearch[i] = Digit(t[10], i);

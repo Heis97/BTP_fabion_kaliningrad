@@ -115,6 +115,45 @@ namespace BTP
             // Fabion: подписи столбцов — как в bioprint_ui: «Машина» (абсолютное) и «Текущая» (с офсетом)
             label9.Text = "Машина";
             label10.Text = "Текущая";
+
+            AddPistonEndstopMarks();
+        }
+
+        //---------------- Fabion: индикаторы концевиков поршней (E1..E3) ----------------
+        // Над кнопкой «поршень +» — концевик шприца SYR_END n (верхний),
+        // под кнопкой «поршень −» — концевик оси E n (нижний). Красный = сработал.
+        // Уровень пина SYR_END, при котором концевик считается сработавшим
+        // (подтяжка к питанию: концевик на замыкание к GND даёт 0). Если горит наоборот — поставьте 1.
+        const int SYR_END_TRIGGERED_LEVEL = 0;
+        readonly PictureBox[] pistUpper = new PictureBox[3];
+        readonly PictureBox[] pistLower = new PictureBox[3];
+        void AddPistonEndstopMarks()
+        {
+            var groups = new[] { S1GB, S2GB, S3GB };
+            var pistBtn = new[] { JogS1PistPos, JogS2PistPos, JogS3PistPos };
+            var zUpper = new[] { ZS1RL, ZS2RL, ZS3RL };
+            var zLower = new[] { ZS1LL, ZS2LL, ZS3LL };
+            for (int i = 0; i < 3; i++)
+            {
+                pistUpper[i] = new PictureBox { BackColor = SystemColors.ControlLight, Size = zUpper[i].Size, Location = new Point(pistBtn[i].Left, zUpper[i].Top), TabStop = false };
+                pistLower[i] = new PictureBox { BackColor = SystemColors.ControlLight, Size = zLower[i].Size, Location = new Point(pistBtn[i].Left, zLower[i].Top), TabStop = false };
+                groups[i].Controls.Add(pistUpper[i]);
+                groups[i].Controls.Add(pistLower[i]);
+            }
+        }
+        void UpdatePistonEndstopMarks()
+        {
+            if (ConnectionData.Value == null || pistUpper[0] == null) return;
+            var st = ConnectionData.Value.State;
+            for (int i = 0; i < 3; i++)
+            {
+                bool syr = st.SyrEnd[i] == SYR_END_TRIGGERED_LEVEL;
+                bool e = st.Endstops[ChanelGateway.AXES_E[i]];
+                var cu = syr ? Color.Red : SystemColors.ControlLight;
+                var cl = e ? Color.Red : SystemColors.ControlLight;
+                if (pistUpper[i].BackColor != cu) pistUpper[i].BackColor = cu;
+                if (pistLower[i].BackColor != cl) pistLower[i].BackColor = cl;
+            }
         }
 
         // Fabion: обновление координат (вызывается из Main_frm ~100 раз в секунду в потоке интерфейса).
@@ -175,7 +214,7 @@ namespace BTP
         {
 
             vels_GP.Enabled = true;
-            
+            UpdatePistonEndstopMarks();
 
             #region endstop_color
             if (ConnectionData.XRLimit)
