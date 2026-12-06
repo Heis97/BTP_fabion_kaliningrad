@@ -16,14 +16,14 @@ namespace BTP
         int X = 0;
         int Y = 1;
 
-        // Fabion: номера осей = индексы моторов Octopus
-        int Z1 = 2;
-        int Z2 = 3;
-        int Z3 = 4;
+        // Fabion: номера осей = индексы моторов Octopus (0 X, 1 Y, 2 Z1, 3 E1, 4 Z2, 5 E2, 6 Z3, 7 E3)
+        int Z1 = ChanelGateway.AXIS_Z1;
+        int Z2 = ChanelGateway.AXIS_Z2;
+        int Z3 = ChanelGateway.AXIS_Z3;
 
-        int F1 = 5;   // поршень шприца 1 (E1)
-        int F2 = 6;   // E2
-        int F3 = 7;   // E3
+        int F1 = ChanelGateway.AXIS_E1;   // поршень шприца 1 (E1)
+        int F2 = ChanelGateway.AXIS_E2;   // E2
+        int F3 = ChanelGateway.AXIS_E3;   // E3
 
         public Label status_label;
         public Manual_frm()
