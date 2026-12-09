@@ -121,7 +121,7 @@ namespace BTP
             Auto.Hide();
             Settings.Hide();
             Diagnostics.Hide();
-            Printhead1.Hide();
+            Printhead1.Hide(); HideTrajGen();
             Manual.Show(this);
             //Camera1frm.Show(Manual);
             // Camera2frm.Show(Manual);
@@ -148,7 +148,7 @@ namespace BTP
             //Camera1frm.Hide();
             //Camera2frm.Hide();
             Program.Show(this);
-            Printhead1.Hide();
+            Printhead1.Hide(); HideTrajGen();
             ManualBtn.Enabled = true;
             ProgramBtn.Enabled = false;
             AutoBtn.Enabled = true;
@@ -171,7 +171,7 @@ namespace BTP
             Program.Hide();
             Auto.Show(this);
             //Camera1frm.Show(Auto);
-            Printhead1.Hide();
+            Printhead1.Hide(); HideTrajGen();
             // Camera2frm.Show(Auto);
             ManualBtn.Enabled = true;
             ProgramBtn.Enabled = true;
@@ -193,7 +193,7 @@ namespace BTP
             Program.Hide();
             Auto.Hide();
             //Camera1frm.Hide();
-            Printhead1.Hide();
+            Printhead1.Hide(); HideTrajGen();
             //Camera2frm.Hide();
             Settings.Show(this);
             ManualBtn.Enabled = true;
@@ -216,7 +216,7 @@ namespace BTP
             Auto.Hide();
             Settings.Hide();
             //Camera1frm.Hide();
-            Printhead1.Hide();
+            Printhead1.Hide(); HideTrajGen();
             //Camera2frm.Hide();
             Diagnostics.Show(this);
             ManualBtn.Enabled = true;
@@ -706,12 +706,40 @@ namespace BTP
         }
 
         // Fabion: окно генерации простых траекторий
+        // Работает как остальные окна: занимает то же место, остальные окна скрываются.
         TrajGen_frm TrajGen;
+        Button TrajGenBtn;
         private void TrajGenBtn_Click(object sender, EventArgs e)
         {
-            if (TrajGen == null || TrajGen.IsDisposed) TrajGen = new TrajGen_frm(Program);
+            if (TrajGen == null || TrajGen.IsDisposed)
+            {
+                TrajGen = new TrajGen_frm(Program);
+                TrajGen.GoToProgram = () => ProgramBtn_Click(this, EventArgs.Empty);
+            }
+            Manual.Hide();
+            Program.Hide();
+            Auto.Hide();
+            Settings.Hide();
+            Diagnostics.Hide();
+            Printhead1.Hide();
+            TrajGen.Bounds = Manual.Bounds;   // то же место и размер, что у остальных окон
             TrajGen.Show(this);
             TrajGen.BringToFront();
+            ManualBtn.Enabled = true;
+            ProgramBtn.Enabled = true;
+            AutoBtn.Enabled = true;
+            SettingsBtn.Enabled = true;
+            DiagnosticsBtn.Enabled = true;
+            StartBtn.Enabled = true;
+            StopBtn.Enabled = true;
+            PauseBtn.Enabled = true;
+            ResetBtn.Enabled = true;
+            TrajGenBtn.Enabled = false;
+        }
+        void HideTrajGen()
+        {
+            if (TrajGen != null && !TrajGen.IsDisposed) TrajGen.Hide();
+            if (TrajGenBtn != null) TrajGenBtn.Enabled = true;
         }
 
         void AddTrajGenButton()
@@ -729,6 +757,7 @@ namespace BTP
             btn.Location = new Point(right + 6, top);
             btn.Click += TrajGenBtn_Click;
             panel1.Controls.Add(btn);
+            TrajGenBtn = btn;
         }
 
         //---------------- Fabion: температура шприца и стола на главном экране ----------------

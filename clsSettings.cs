@@ -36,6 +36,7 @@ public class clsSettings
     //PRIVATE constructor can only be called from this class 
     private clsSettings() 
     { 
+        Machine = clsMachine.CreateFabionDefault();   // Fabion: пока не загружена машина из Data
     } 
     /// <summary> 
     /// Static method for creating the single instance of the Constructor 
@@ -256,6 +257,7 @@ public class clsSettings
         if (MachinesCleared != null) { 
             MachinesCleared(); 
         } 
+        if (!System.IO.Directory.Exists(DatFolder)) return;   // Fabion: нет папки Data — остаётся машина по умолчанию
         string[] fls = System.IO.Directory.GetFiles(DatFolder, "*" + DATEXTENSION); 
         foreach (string f in fls) { 
             LoadMachine(f); 

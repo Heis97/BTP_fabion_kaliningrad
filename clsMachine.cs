@@ -50,4 +50,47 @@ public class clsMachine
     public clsMachine()
     {
     }
+
+    // Fabion: настройки разбора G-кода по умолчанию — если в папке Data нет файла машины,
+    // иначе окно «Программа» падает при открытии/генерации (Machine == null)
+    public static clsMachine CreateFabionDefault()
+    {
+        var m = new clsMachine("Fabion");
+        m.Description = "Fabion (по умолчанию)";
+        m.ProgramId = "O";
+        m.Subcall = "M98";
+        m.SubRepeats = "L";
+        m.SubReturn = "M99";
+        m.Endmain = "M30";
+        m.BlockSkip = "/";
+        m.Comments = "()";
+        m.MachineType = MachineType.MILL;
+        m.Precision = 0;
+        m.RotPrecision = 0;
+        m.Searchstring = "";
+        m.Drills[0] = "G80";
+        for (int i = 1; i < m.Drills.Length; i++) m.Drills[i] = "";
+        m.Spheroidus = "G05";
+        m.Extrusion = "G88";
+        m.Suction = "G89";
+        m.ReturnLevel[0] = "G98";
+        m.ReturnLevel[1] = "G99";
+        m.DrillRapid = "R";
+        m.Rapid = "G00";
+        m.Dwell = "G04";
+        m.RapidDose = "G11";
+        m.Linear = "G01";
+        m.CCArc = "G03";
+        m.CWArc = "G02";
+        m.Incremental = "G91";
+        m.Absolute = "G90";
+        m.XYplane = "G17";
+        m.XZplane = "G18";
+        m.YZplane = "G19";
+        m.Rotary = "A";
+        m.RotaryDir = RotaryDirection.CW;
+        m.RotaryAxis = Axis.X;
+        m.RotaryType = RotaryMotionType.BMC;
+        return m;
+    }
 }

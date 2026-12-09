@@ -26,6 +26,11 @@ namespace BTP
         public Program_frm()
         {
             InitializeComponent();
+            // Fabion: открывать и сохранять не только .cnc, но и G-код (.gcode и др.)
+            OpenGCode.Filter = "G-код (*.cnc;*.gcode;*.gc;*.g;*.nc)|*.cnc;*.gcode;*.gc;*.g;*.nc|Все файлы (*.*)|*.*";
+            OpenGCode.FilterIndex = 1;
+            SaveGCode.Filter = "CNC (*.cnc)|*.cnc|G-код (*.gcode)|*.gcode|Все файлы (*.*)|*.*";
+            SaveGCode.FilterIndex = 1;
             mViewer = this.GCodeViewerProgram;
             mProcessor.OnAddBlock += new clsProcessor.OnAddBlockEventHandler(mProcessor_OnAddBlock);
 

@@ -32,127 +32,82 @@ namespace BTP
             InitializeComponent();
             status_label = MachinePosX;
             FabionLayout();
-            AddServoSliders();
         }
 
-        //---------------- Fabion: слайдеры сервоприводов захвата шприцов (0–180°) ----------------
-        const int SERVO_COUNT = 3;
-        readonly TrackBar[] servoBars = new TrackBar[SERVO_COUNT];
-        readonly Label[] servoLabels = new Label[SERVO_COUNT];
-        readonly int[] servoSent = { -1, -1, -1 };     // последний отправленный угол
-        System.Windows.Forms.Timer servoTimer;
+        //---------------- Fabion: крупные блоки шприцов + кнопки захвата ----------------
+        // Блоки шприцов увеличиваются с сохранением пропорций и занимают свободное место справа
+        // от блока XYZ; под каждым — кнопка захвата шприца (сервопривод того же номера).
+        const int SERVO_GRIP_ANGLE = 72;      // «Захватить шприц»
+        const int SERVO_RELEASE_ANGLE = 54;   // «Отпустить шприц»
+        readonly System.Collections.Generic.Dictionary<Control, Rectangle> origBounds = new System.Collections.Generic.Dictionary<Control, Rectangle>();
+        readonly System.Collections.Generic.Dictionary<Control, float> origFont = new System.Collections.Generic.Dictionary<Control, float>();
+        readonly Button[] gripBtns = new Button[3];
+        readonly bool[] gripped = new bool[3];
 
-        void AddServoSliders()
+        void LayoutSyringes()
         {
-            var gb = new GroupBox
-            {
-                Name = "servo_gp",
-                Text = "Захват шприцов, °",
-                Font = new Font("Segoe UI", 12f),
-                Size = new Size(520, 70 + SERVO_COUNT * 70),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-            };
-            gb.Location = new Point(ClientSize.Width - gb.Width - 14, ClientSize.Height - gb.Height - 14);
+            var groups = new[] { S1GB, S2GB, S3GB };
+            if (origBounds.Count == 0) foreach (var g in groups) RememberTree(g);   // размеры из дизайнера — один раз
 
-            for (int i = 0; i < SERVO_COUNT; i++)
-            {
-                int y = 35 + i * 70;
-                var cap = new Label { Text = "Шприц " + (i + 1), AutoSize = false, Size = new Size(95, 30), Location = new Point(10, y + 8) };
-                var bar = new TrackBar
-                {
-                    Minimum = 0,
-                    Maximum = 180,
-                    Value = 90,
-                    TickFrequency = 15,
-                    SmallChange = 1,
-                    LargeChange = 15,
-                    Size = new Size(330, 45),
-                    Location = new Point(105, y),
-                    Tag = i,
-                };
-                var val = new Label { Text = "90°", AutoSize = false, Size = new Size(70, 30), Location = new Point(440, y + 8), TextAlign = ContentAlignment.MiddleRight };
-                bar.ValueChanged += (sender, e) =>
-                {
-                    var tb = (TrackBar)sender;
-                    servoLabels[(int)tb.Tag].Text = tb.Value + "°";
-                };
-                servoBars[i] = bar;
-                servoLabels[i] = val;
-                gb.Controls.Add(cap);
-                gb.Controls.Add(bar);
-                gb.Controls.Add(val);
-            }
-            Controls.Add(gb);
-            gb.BringToFront();
-            AddLaserPanel(gb);
+            const int gap = 12, btnGap = 8, btnH = 60;
+            int top = manual_xyz_gp.Top, bottom = manual_xyz_gp.Bottom;
+            int left = manual_xyz_gp.Right + gap, right = ClientSize.Width - 14;
+            var g0 = origBounds[S1GB];
+            float k = Math.Min((bottom - top - btnGap - btnH) / (float)g0.Height,
+                               (right - left - 2 * gap) / (3f * g0.Width));
+            if (k < 1f) k = 1f;
+            int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
+            int x0 = left + Math.Max(0, (right - left - (3 * w + 2 * gap)) / 2);
 
-            // При перетаскивании слайдер даёт десятки событий — отправляем не чаще 20 раз в секунду,
-            // и только если угол изменился.
-            servoTimer = new System.Windows.Forms.Timer { Interval = 50 };
-            servoTimer.Tick += (sender, e) =>
+            for (int i = 0; i < 3; i++)
             {
-                if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) return;
-                for (int i = 0; i < SERVO_COUNT; i++)
+                var g = groups[i];
+                g.Font = new Font(g.Font.FontFamily, origFont[g] * k, g.Font.Style);
+                ScaleChildren(g, k);
+                g.Bounds = new Rectangle(x0 + i * (w + gap), top, w, h);
+
+                if (gripBtns[i] == null)
                 {
-                    var v = servoBars[i].Value;
-                    if (v == servoSent[i]) continue;
-                    // первое значение не шлём само по себе: до движения слайдера серво стоит как стоял
-                    if (servoSent[i] == -1 && v == 90 && !servoBars[i].Focused) continue;
-                    ConnectionData.Value.SetServoAngle(i, v);
-                    servoSent[i] = v;
+                    int idx = i;
+                    gripBtns[i] = new Button { TabStop = false };
+                    gripBtns[i].Click += (s, e) => GripClick(idx);
+                    Controls.Add(gripBtns[i]);
                 }
-            };
-            servoTimer.Start();
+                gripBtns[i].Font = new Font("Segoe UI", 14f, FontStyle.Bold);
+                gripBtns[i].Bounds = new Rectangle(g.Left, g.Bottom + btnGap, w, btnH);
+                UpdateGripBtn(i);
+            }
+        }
+        void RememberTree(Control c)
+        {
+            origBounds[c] = c.Bounds;
+            origFont[c] = c.Font.Size;
+            foreach (Control ch in c.Controls) RememberTree(ch);
+        }
+        void ScaleChildren(Control c, float k)
+        {
+            foreach (Control ch in c.Controls)
+            {
+                if (!origBounds.TryGetValue(ch, out var r)) continue;   // добавленные в коде — расставляются отдельно
+                ch.Font = new Font(ch.Font.FontFamily, origFont[ch] * k, ch.Font.Style);
+                ch.Bounds = new Rectangle((int)(r.X * k), (int)(r.Y * k), (int)(r.Width * k), (int)(r.Height * k));
+                ScaleChildren(ch, k);
+            }
         }
 
-        //---------------- Fabion: лучи лазерной системы калибровки сопла ----------------
-        // Датчики на PB8 / PB9: 1 — луч цел, 0 — луч перекрыт (например, соплом).
-        readonly Label[] laserBoxes = new Label[2];
-        void AddLaserPanel(GroupBox servoGb)
+        void GripClick(int i)
         {
-            var gb = new GroupBox
-            {
-                Name = "laser_gp",
-                Text = "Лазерная система",
-                Font = new Font("Segoe UI", 12f),
-                Size = new Size(servoGb.Width, 75),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-            };
-            gb.Location = new Point(servoGb.Left, servoGb.Top - gb.Height - 8);
-            for (int i = 0; i < 2; i++)
-            {
-                var cap = new Label { Text = "Луч " + (i + 1), AutoSize = false, Size = new Size(70, 30), Location = new Point(10 + i * 255, 33) };
-                var box = new Label
-                {
-                    Text = "—",
-                    AutoSize = false,
-                    Size = new Size(165, 30),
-                    Location = new Point(80 + i * 255, 30),
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    BackColor = SystemColors.ControlLight,
-                };
-                laserBoxes[i] = box;
-                gb.Controls.Add(cap);
-                gb.Controls.Add(box);
-            }
-            Controls.Add(gb);
-            gb.BringToFront();
+            if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
+            gripped[i] = !gripped[i];
+            ConnectionData.Value.SetServoAngle(i, gripped[i] ? SERVO_GRIP_ANGLE : SERVO_RELEASE_ANGLE);
+            UpdateGripBtn(i);
         }
-        void UpdateLaserPanel()
+        void UpdateGripBtn(int i)
         {
-            if (ConnectionData.Value == null || laserBoxes[0] == null) return;
-            var st = ConnectionData.Value.State;
-            bool fresh = ConnectionData.Value.client.Connected && (DateTime.Now - st.LastUpdate).TotalSeconds < 2;
-            for (int i = 0; i < 2; i++)
-            {
-                string text; Color c;
-                if (!fresh) { text = "нет данных"; c = SystemColors.ControlLight; }
-                else if (st.Lasers[i]) { text = "цел"; c = Color.LightGreen; }
-                else { text = "ПЕРЕКРЫТ"; c = Color.Red; }
-                if (laserBoxes[i].Text != text) laserBoxes[i].Text = text;
-                if (laserBoxes[i].BackColor != c) laserBoxes[i].BackColor = c;
-            }
+            var b = gripBtns[i];
+            b.Text = gripped[i] ? "Отпустить шприц" : "Захватить шприц";
+            b.UseVisualStyleBackColor = !gripped[i];
+            b.BackColor = gripped[i] ? Color.LimeGreen : SystemColors.Control;
         }
 
         // Fabion: раскладка меток координат. Вызывается в конструкторе и после смены языка
@@ -172,6 +127,7 @@ namespace BTP
             label9.Text = "Машина";
             label10.Text = "Текущая";
 
+            LayoutSyringes();
             AddPistonEndstopMarks();
         }
 
@@ -191,10 +147,15 @@ namespace BTP
             var zLower = new[] { ZS1LL, ZS2LL, ZS3LL };
             for (int i = 0; i < 3; i++)
             {
-                pistUpper[i] = new PictureBox { BackColor = SystemColors.ControlLight, Size = zUpper[i].Size, Location = new Point(pistBtn[i].Left, zUpper[i].Top), TabStop = false };
-                pistLower[i] = new PictureBox { BackColor = SystemColors.ControlLight, Size = zLower[i].Size, Location = new Point(pistBtn[i].Left, zLower[i].Top), TabStop = false };
-                groups[i].Controls.Add(pistUpper[i]);
-                groups[i].Controls.Add(pistLower[i]);
+                if (pistUpper[i] == null)   // создаются один раз; при смене языка только переставляются
+                {
+                    pistUpper[i] = new PictureBox { BackColor = SystemColors.ControlLight, TabStop = false };
+                    pistLower[i] = new PictureBox { BackColor = SystemColors.ControlLight, TabStop = false };
+                    groups[i].Controls.Add(pistUpper[i]);
+                    groups[i].Controls.Add(pistLower[i]);
+                }
+                pistUpper[i].Bounds = new Rectangle(pistBtn[i].Left, zUpper[i].Top, pistBtn[i].Width, zUpper[i].Height);
+                pistLower[i].Bounds = new Rectangle(pistBtn[i].Left, zLower[i].Top, pistBtn[i].Width, zLower[i].Height);
             }
         }
         void UpdatePistonEndstopMarks()
@@ -271,7 +232,6 @@ namespace BTP
 
             vels_GP.Enabled = true;
             UpdatePistonEndstopMarks();
-            UpdateLaserPanel();
 
             #region endstop_color
             if (ConnectionData.XRLimit)

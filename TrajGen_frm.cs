@@ -244,13 +244,17 @@ namespace BTP
         Panel preview;
         Label lblInfo;
         string lastGcode = "";
+        public Action GoToProgram;   // задаёт главное окно: показать окно «Программа»
 
         public TrajGen_frm(Program_frm programForm)
         {
             this.programForm = programForm;
             Text = "Генератор траекторий";
-            Size = new Size(1100, 760);
-            StartPosition = FormStartPosition.CenterParent;
+            // как остальные окна программы: без рамки, место и размер задаёт главное окно
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(1750, 930);
             Font = new Font("Segoe UI", 10f);
 
             var left = new TableLayoutPanel { Dock = DockStyle.Left, Width = 380, ColumnCount = 2, AutoScroll = true, Padding = new Padding(8) };
@@ -316,7 +320,11 @@ namespace BTP
                 if (c is ComboBox) ((ComboBox)c).SelectedIndexChanged += (s, e) => Regenerate();
                 if (c is CheckBox) ((CheckBox)c).CheckedChanged += (s, e) => Regenerate();
             }
-            bToProg.Click += (s, e) => { if (programForm != null && !programForm.IsDisposed) programForm.SetGCode(lastGcode, "Генератор: " + cbShape.Text); };
+            bToProg.Click += (s, e) =>
+            {
+                if (programForm != null && !programForm.IsDisposed) programForm.SetGCode(lastGcode, "Генератор: " + cbShape.Text);
+                GoToProgram?.Invoke();   // переключиться на окно «Программа»
+            };
             bSave.Click += (s, e) => SaveGcode();
             bRun.Click += async (s, e) =>
             {

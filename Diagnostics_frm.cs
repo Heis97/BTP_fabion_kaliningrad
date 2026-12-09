@@ -9,6 +9,14 @@ namespace BTP
 {
     public partial class Diagnostics_frm : Form, ILanguageChangable
     {
+        // Fabion: запись в журнал, только если файл журнала открыт (иначе окно падало: streamWriter == null)
+        static void LogWrite(string line)
+        {
+            var w = ConnectionData.streamWriter;
+            if (w == null) return;
+            try { w.WriteLine(line); w.Flush(); } catch { }
+        }
+
         public Diagnostics_frm()
         {
             CallBackMy5.callbackEventHandler = new CallBackMy5.callbackEvent(this.Reload);
@@ -207,30 +215,30 @@ namespace BTP
 
                 }
 
-                //ConnectionData.streamWriter.WriteLine("sfdfdf");
+                //LogWrite("sfdfdf");
 
-                ConnectionData.streamWriter.BaseStream.Seek(ConnectionData.fileStream.Length, SeekOrigin.End);
+                // Fabion: файл журнала может быть не открыт (streamWriter == null) — пишем через LogWrite
 
                 if (ConnectionData.ProgramStart != Start_old)
                 {
                     if (ConnectionData.ProgramStart == 10)
                     {
                         LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program START" + "\n";
-                        ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program START");
+                        LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program START");
                         Start_old = ConnectionData.ProgramStart;
                         return;
                     }
                     if (ConnectionData.ProgramStart == 20)
                     {
                         LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program STOP" + "\n";
-                        ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program STOP");
+                        LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program STOP");
                         Start_old = ConnectionData.ProgramStart;
                         return;
                     }
                     if (ConnectionData.ProgramStart == 30)
                     {
                         LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program PAUSE" + "\n";
-                        ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program PAUSE");
+                        LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Program PAUSE");
                         Start_old = ConnectionData.ProgramStart;
                         return;
                     }
@@ -248,7 +256,7 @@ namespace BTP
                         {
                             //MessageBox.Show("Axis " + p.ToString() + " " + ConnectionData.Value.GetErrorString((int)MotorError[p]));
                             LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Axis " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)MotorError[p]) + "\n";
-                            ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Axis " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)MotorError[p]));
+                            LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Axis " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)MotorError[p]));
                             MotorError_old[p] = MotorError[p];
                             return;
                         }
@@ -256,7 +264,7 @@ namespace BTP
                         {
                             //MessageBox.Show("Axis " + p.ToString() + " " + ConnectionData.Value.GetErrorString((int)MotionError[p]));
                             LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Axis " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)MotionError[p]) + "\n";
-                            ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Axis " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)MotionError[p]));
+                            LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Axis " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)MotionError[p]));
                             MotionError_old[p] = MotionError[p];
                             return;
                         }
@@ -267,7 +275,7 @@ namespace BTP
                         {
                             //MessageBox.Show(ConnectionData.Value.GetErrorString((int)ProgramError[p]));
                             LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Buffer " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)ProgramError[p]) + "\n";
-                            ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Buffer " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)ProgramError[p]));
+                            LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": Buffer " + p.ToString() + ": " + ConnectionData.Value.GetErrorString((int)ProgramError[p]));
                             ProgramError_old[p] = ProgramError[p];
                             return;
                         }
@@ -277,7 +285,7 @@ namespace BTP
                     if (SingleMessage != SingleMessage_old)
                     {
                         LogData_RTB.Text += DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": " + SingleMessage + "\n";
-                        ConnectionData.streamWriter.WriteLine(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": " + SingleMessage + "\n");
+                        LogWrite(DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss") + ": " + SingleMessage + "\n");
 
                         SingleMessage_old = SingleMessage;
                     }
