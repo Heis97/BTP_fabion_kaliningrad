@@ -51,6 +51,13 @@ namespace BTP
         readonly Button[] gripBtns = new Button[3];
         readonly bool[] gripped = new bool[3];
 
+        // Сколько шприцов показывать на экране «Ручной» (третий убран; поставить 3, чтобы вернуть)
+        const int SYRINGES_SHOWN = 2;
+        // Типоразмеры шприцов: объём, мл → внутренний диаметр, мм (шприцы BD Plastipak; поменяйте под свои)
+        static readonly int[] SYRINGE_ML = { 3, 5, 10 };
+        static readonly double[] SYRINGE_DIAM_MM = { 8.66, 12.06, 14.50 };
+        readonly Button[,] syrSizeBtns = new Button[3, 3];
+
         void LayoutSyringes()
         {
             var groups = new[] { S1GB, S2GB, S3GB };
@@ -59,6 +66,14 @@ namespace BTP
                 RememberTree(manual_xyz_gp);
                 foreach (var g in groups) RememberTree(g);
             }
+            RearrangeSyringeGroups();   // каждый раз: после смены языка скрытое могло снова появиться
+
+            // третий шприц
+            for (int i = SYRINGES_SHOWN; i < 3; i++) groups[i].Visible = false;
+            if (SYRINGES_SHOWN < 3) S3Btn.Visible = false;
+            // нули машины — убраны
+            SetMachineZero.Visible = false;
+            SetWorkZero.Visible = false;
 
             // убранные кнопки
             button1.Visible = false;       // «Охлаждение шприца»
@@ -84,7 +99,7 @@ namespace BTP
             // общий коэффициент: блок XY + координаты по высоте, шприцы + кнопка захвата по высоте, всё по ширине
             float kXY = (panelH - 10 - (lowerBottom - lowerTop) - (lowerTop - XY_CROSS_BOTTOM)) / (float)XY_CROSS_BOTTOM;
             float kS = (panelH - btnGap - btnH) / (float)g0.Height;
-            float kW = (right - xy0.Left - 4 * gap) / (float)(xy0.Width + 3 * g0.Width);
+            float kW = (right - xy0.Left - (SYRINGES_SHOWN + 1) * gap) / (float)(xy0.Width + SYRINGES_SHOWN * g0.Width);
             float k = Math.Max(1f, Math.Min(kXY, Math.Min(kS, kW)));
 
             // блок XY
@@ -102,8 +117,8 @@ namespace BTP
             // шприцы
             int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
             int left = manual_xyz_gp.Right + gap;
-            int x0 = left + Math.Max(0, (right - left - (3 * w + 2 * gap)) / 2);
-            for (int i = 0; i < 3; i++)
+            int x0 = left + Math.Max(0, (right - left - (SYRINGES_SHOWN * w + (SYRINGES_SHOWN - 1) * gap)) / 2);
+            for (int i = 0; i < SYRINGES_SHOWN; i++)
             {
                 var g = groups[i];
                 SetFont(g, k);
@@ -127,6 +142,81 @@ namespace BTP
                 b.Bounds = new Rectangle(g.Left, g.Bottom + btnGap, w, btnH);
                 UpdateGripBtn(i);
             }
+            UpdateSyringeSizeBtns();
+        }
+
+        // Внутри блока шприца: убраны «Поиск нуля» и «0 XY», «Калибровка» и «0 XYZ» подняты,
+        // вместо полей «Д … мм … %» — три кнопки типоразмера шприца (3 / 5 / 10 мл).
+        // Меняются только «размеры из дизайнера», дальше всё масштабируется как обычно.
+        void RearrangeSyringeGroups()
+        {
+            var home = new[] { S1HomeBtn, S2HomeBtn, S3HomeBtn };
+            var calib = new[] { S1CalibrateBtn, S2CalibrateBtn, S3CalibrateBtn };
+            var zeroXYZ = new[] { S1GetZeroBtn, S2GetZeroBtn, S3GetZeroBtn };
+            var zeroXY = new[] { SetZeroXYS1, SetZeroXYS2, SetZeroXYS3 };
+            var hide = new Control[][]
+            {
+                new Control[] { S1DiamTB, S1DiamPrTB, label27, label26, label45 },
+                new Control[] { S2DiamTB, S2DiamPrTB, label46, label29, label28 },
+                new Control[] { S3DiamTB, S3DiamPrTB },
+            };
+            var groups = new[] { S1GB, S2GB, S3GB };
+            for (int i = 0; i < 3; i++)
+            {
+                var h = origBounds[home[i]];               // ряд «Поиск нуля»: x 6, ширина 171
+                home[i].Visible = false;
+                zeroXY[i].Visible = false;
+                foreach (var c in hide[i]) c.Visible = false;
+                origBounds[calib[i]] = h;                                              // «Калибровка» на место «Поиск нуля»
+                origBounds[zeroXYZ[i]] = new Rectangle(h.X, h.Bottom + 2, h.Width, h.Height);                    // «0 XYZ» — под ней, во всю ширину
+                int rowY = origBounds[zeroXYZ[i]].Bottom + 4, bw = (h.Width - 2 * 4) / 3;
+                for (int j = 0; j < 3; j++)
+                {
+                    if (syrSizeBtns[i, j] == null)
+                    {
+                        int ii = i, jj = j;
+                        var b = new Button { Text = SYRINGE_ML[j] + " мл", TabStop = false };
+                        b.FlatStyle = S1HomeBtn.FlatStyle;
+                        b.FlatAppearance.BorderColor = S1HomeBtn.FlatAppearance.BorderColor;
+                        b.FlatAppearance.BorderSize = S1HomeBtn.FlatAppearance.BorderSize;
+                        b.ForeColor = S1HomeBtn.ForeColor;
+                        b.Font = zeroXYZ[i].Font;
+                        b.Click += (s, e) => SetSyringeSize(ii, jj);
+                        groups[i].Controls.Add(b);
+                        syrSizeBtns[i, j] = b;
+                    }
+                    origBounds[syrSizeBtns[i, j]] = new Rectangle(h.X + j * (bw + 4), rowY, bw, h.Height);
+                    origFont[syrSizeBtns[i, j]] = origFont[zeroXYZ[i]];
+                }
+            }
+        }
+
+        TextBox DiamTB(int i) { return i == 0 ? S1DiamTB : i == 1 ? S2DiamTB : S3DiamTB; }
+        TextBox DiamPrTB(int i) { return i == 0 ? S1DiamPrTB : i == 1 ? S2DiamPrTB : S3DiamPrTB; }
+        double GetDiam(int i) { return i == 0 ? ConnectionData.S1Diameter : i == 1 ? ConnectionData.S2Diameter : ConnectionData.S3Diameter; }
+
+        // Выбор типоразмера: диаметр поршня этого шприца (по нему считаются кнопки «Поршень», мкл → мм)
+        void SetSyringeSize(int i, int j)
+        {
+            double d = SYRINGE_DIAM_MM[j];
+            if (i == 0) { ConnectionData.S1Diameter = d; ConnectionData.S1ProcDiameter = 100; }
+            else if (i == 1) { ConnectionData.S2Diameter = d; ConnectionData.S2ProcDiameter = 100; }
+            else { ConnectionData.S3Diameter = d; ConnectionData.S3ProcDiameter = 100; }
+            DiamTB(i).Text = string.Format("{0:F2}", d);
+            DiamPrTB(i).Text = "100";
+            UpdateSyringeSizeBtns();
+        }
+        void UpdateSyringeSizeBtns()
+        {
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    var b = syrSizeBtns[i, j];
+                    if (b == null) continue;
+                    bool sel = Math.Abs(GetDiam(i) - SYRINGE_DIAM_MM[j]) < 0.01;
+                    b.UseVisualStyleBackColor = !sel && S1HomeBtn.UseVisualStyleBackColor;
+                    b.BackColor = sel ? Color.YellowGreen : S1HomeBtn.BackColor;
+                }
         }
         static Rectangle ScaleRect(Rectangle r, float k)
         {
@@ -221,7 +311,7 @@ namespace BTP
         readonly PictureBox[] pistLower = new PictureBox[3];
         void AddPistonEndstopMarks()
         {
-            var groups = new[] { S1GB, S2GB, S3GB };
+            var groups = new[] { S1GB, S2GB, S3GB };   // скрытые блоки тоже получают индикаторы — им это не мешает
             var pistBtn = new[] { JogS1PistPos, JogS2PistPos, JogS3PistPos };
             var zUpper = new[] { ZS1RL, ZS2RL, ZS3RL };
             var zLower = new[] { ZS1LL, ZS2LL, ZS3LL };
@@ -1215,6 +1305,7 @@ namespace BTP
                 S1DiamPrTB.Text = string.Format("{0:F0}", ConnectionData.S1ProcDiameter);
                 S2DiamPrTB.Text = string.Format("{0:F0}", ConnectionData.S2ProcDiameter);
                 S3DiamPrTB.Text = string.Format("{0:F0}", ConnectionData.S3ProcDiameter);
+                UpdateSyringeSizeBtns();
             }
         }
 
