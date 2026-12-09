@@ -34,35 +34,75 @@ namespace BTP
             FabionLayout();
         }
 
-        //---------------- Fabion: крупные блоки шприцов + кнопки захвата ----------------
-        // Блоки шприцов увеличиваются с сохранением пропорций и занимают свободное место справа
-        // от блока XYZ; под каждым — кнопка захвата шприца (сервопривод того же номера).
+        //---------------- Fabion: раскладка окна «Ручной» ----------------
+        // Блок XY (кнопки и стрелки) и блоки шприцов увеличиваются в ОДНО и то же число раз,
+        // поэтому кнопки шприцов одного размера с кнопками XY. Картинки кнопок растягиваются
+        // вместе с кнопками (свои копии списков картинок), так что вид и цвета не меняются.
+        // Кнопки «Платформа» и «Охлаждение шприца» убраны (температура — на главном экране),
+        // координаты и скорости стоят под увеличенным блоком XY. Под каждым шприцом — кнопка захвата.
         const int SERVO_GRIP_ANGLE = 72;      // «Захватить шприц»
         const int SERVO_RELEASE_ANGLE = 54;   // «Отпустить шприц»
+        const int XY_CROSS_BOTTOM = 400;      // в дизайнере: всё выше — кнопки XY, ниже — координаты и скорости
         readonly System.Collections.Generic.Dictionary<Control, Rectangle> origBounds = new System.Collections.Generic.Dictionary<Control, Rectangle>();
         readonly System.Collections.Generic.Dictionary<Control, float> origFont = new System.Collections.Generic.Dictionary<Control, float>();
+        readonly System.Collections.Generic.Dictionary<Control, ImageList> origImages = new System.Collections.Generic.Dictionary<Control, ImageList>();
+        readonly System.Collections.Generic.Dictionary<ImageList, ImageList> scaledImages = new System.Collections.Generic.Dictionary<ImageList, ImageList>();
+        float scaledImagesK = 0;
         readonly Button[] gripBtns = new Button[3];
         readonly bool[] gripped = new bool[3];
 
         void LayoutSyringes()
         {
             var groups = new[] { S1GB, S2GB, S3GB };
-            if (origBounds.Count == 0) foreach (var g in groups) RememberTree(g);   // размеры из дизайнера — один раз
+            if (origBounds.Count == 0)   // размеры из дизайнера — запоминаются один раз
+            {
+                RememberTree(manual_xyz_gp);
+                foreach (var g in groups) RememberTree(g);
+            }
 
-            const int gap = 12, btnGap = 8, btnH = 60;
-            int top = manual_xyz_gp.Top, bottom = manual_xyz_gp.Bottom;
-            int left = manual_xyz_gp.Right + gap, right = ClientSize.Width - 14;
+            // убранные кнопки
+            button1.Visible = false;       // «Охлаждение шприца»
+            HotPlateBtn.Visible = false;   // «Платформа»
+
+            // нижняя часть блока XY (координаты, скорости) — её высота не меняется
+            int lowerTop = int.MaxValue, lowerBottom = 0;
+            foreach (Control ch in manual_xyz_gp.Controls)
+            {
+                if (ch == button1 || ch == HotPlateBtn || !origBounds.TryGetValue(ch, out var r) || r.Top < XY_CROSS_BOTTOM) continue;
+                lowerTop = Math.Min(lowerTop, r.Top); lowerBottom = Math.Max(lowerBottom, r.Bottom);
+            }
+            var xy0 = origBounds[manual_xyz_gp];
             var g0 = origBounds[S1GB];
-            float k = Math.Min((bottom - top - btnGap - btnH) / (float)g0.Height,
-                               (right - left - 2 * gap) / (3f * g0.Width));
-            if (k < 1f) k = 1f;
-            int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
-            int x0 = left + Math.Max(0, (right - left - (3 * w + 2 * gap)) / 2);
+            const int gap = 14, btnGap = 8, btnH = 60;
+            int panelH = xy0.Height, top = xy0.Top;
+            int right = ClientSize.Width - 14;
 
+            // общий коэффициент: блок XY + координаты по высоте, шприцы + кнопка захвата по высоте, всё по ширине
+            float kXY = (panelH - 10 - (lowerBottom - lowerTop) - (lowerTop - XY_CROSS_BOTTOM)) / (float)XY_CROSS_BOTTOM;
+            float kS = (panelH - btnGap - btnH) / (float)g0.Height;
+            float kW = (right - xy0.Left - 4 * gap) / (float)(xy0.Width + 3 * g0.Width);
+            float k = Math.Max(1f, Math.Min(kXY, Math.Min(kS, kW)));
+
+            // блок XY
+            int xyW = (int)(xy0.Width * k);
+            manual_xyz_gp.Bounds = new Rectangle(xy0.Left, top, xyW, panelH);
+            SetFont(manual_xyz_gp, k);
+            int dy = (int)(XY_CROSS_BOTTOM * k) - XY_CROSS_BOTTOM;
+            foreach (Control ch in manual_xyz_gp.Controls)
+            {
+                if (!origBounds.TryGetValue(ch, out var r)) continue;
+                if (r.Top < XY_CROSS_BOTTOM) { SetFont(ch, k); ch.Bounds = ScaleRect(r, k); SetImages(ch, k); ScaleChildren(ch, k); }
+                else { SetFont(ch, 1f); ch.Bounds = new Rectangle(r.X, r.Y + dy, r.Width, r.Height); }   // только сдвиг вниз
+            }
+
+            // шприцы
+            int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
+            int left = manual_xyz_gp.Right + gap;
+            int x0 = left + Math.Max(0, (right - left - (3 * w + 2 * gap)) / 2);
             for (int i = 0; i < 3; i++)
             {
                 var g = groups[i];
-                g.Font = new Font(g.Font.FontFamily, origFont[g] * k, g.Font.Style);
+                SetFont(g, k);
                 ScaleChildren(g, k);
                 g.Bounds = new Rectangle(x0 + i * (w + gap), top, w, h);
 
@@ -73,15 +113,32 @@ namespace BTP
                     gripBtns[i].Click += (s, e) => GripClick(idx);
                     Controls.Add(gripBtns[i]);
                 }
-                gripBtns[i].Font = new Font("Segoe UI", 14f, FontStyle.Bold);
-                gripBtns[i].Bounds = new Rectangle(g.Left, g.Bottom + btnGap, w, btnH);
+                var b = gripBtns[i];
+                // тот же вид, что у кнопок шприца («Поиск нуля»)
+                b.FlatStyle = S1HomeBtn.FlatStyle;
+                b.FlatAppearance.BorderColor = S1HomeBtn.FlatAppearance.BorderColor;
+                b.FlatAppearance.BorderSize = S1HomeBtn.FlatAppearance.BorderSize;
+                b.ForeColor = S1HomeBtn.ForeColor;
+                b.Font = S1HomeBtn.Font;
+                b.Bounds = new Rectangle(g.Left, g.Bottom + btnGap, w, btnH);
                 UpdateGripBtn(i);
             }
+        }
+        static Rectangle ScaleRect(Rectangle r, float k)
+        {
+            return new Rectangle((int)Math.Round(r.X * k), (int)Math.Round(r.Y * k), (int)Math.Round(r.Width * k), (int)Math.Round(r.Height * k));
+        }
+        void SetFont(Control c, float k)
+        {
+            var f = c.Font;
+            c.Font = new Font(f.FontFamily, origFont[c] * k, f.Style, f.Unit, f.GdiCharSet);
         }
         void RememberTree(Control c)
         {
             origBounds[c] = c.Bounds;
             origFont[c] = c.Font.Size;
+            var bb = c as ButtonBase;
+            if (bb != null && bb.ImageList != null) origImages[c] = bb.ImageList;
             foreach (Control ch in c.Controls) RememberTree(ch);
         }
         void ScaleChildren(Control c, float k)
@@ -89,10 +146,28 @@ namespace BTP
             foreach (Control ch in c.Controls)
             {
                 if (!origBounds.TryGetValue(ch, out var r)) continue;   // добавленные в коде — расставляются отдельно
-                ch.Font = new Font(ch.Font.FontFamily, origFont[ch] * k, ch.Font.Style);
-                ch.Bounds = new Rectangle((int)(r.X * k), (int)(r.Y * k), (int)(r.Width * k), (int)(r.Height * k));
+                SetFont(ch, k);
+                ch.Bounds = ScaleRect(r, k);
+                SetImages(ch, k);
                 ScaleChildren(ch, k);
             }
+        }
+        // картинки кнопок (стрелки, «+10» и т. п.) — копия списка с увеличенным размером
+        void SetImages(Control c, float k)
+        {
+            if (!origImages.TryGetValue(c, out var src)) return;
+            if (scaledImagesK != k) { scaledImages.Clear(); scaledImagesK = k; }
+            if (!scaledImages.TryGetValue(src, out var dst))
+            {
+                var sz = new Size(Math.Min(256, (int)Math.Round(src.ImageSize.Width * k)), Math.Min(256, (int)Math.Round(src.ImageSize.Height * k)));
+                dst = new ImageList { ColorDepth = src.ColorDepth, ImageSize = sz, TransparentColor = src.TransparentColor };
+                for (int j = 0; j < src.Images.Count; j++) dst.Images.Add(src.Images.Keys[j], src.Images[j]);
+                scaledImages[src] = dst;
+            }
+            var bb = (ButtonBase)c;
+            int index = bb.ImageIndex; string key = bb.ImageKey;
+            bb.ImageList = dst;
+            if (!string.IsNullOrEmpty(key)) bb.ImageKey = key; else bb.ImageIndex = index;
         }
 
         void GripClick(int i)
@@ -106,14 +181,16 @@ namespace BTP
         {
             var b = gripBtns[i];
             b.Text = gripped[i] ? "Отпустить шприц" : "Захватить шприц";
-            b.UseVisualStyleBackColor = !gripped[i];
-            b.BackColor = gripped[i] ? Color.LimeGreen : SystemColors.Control;
+            b.UseVisualStyleBackColor = gripped[i] ? false : S1HomeBtn.UseVisualStyleBackColor;
+            b.BackColor = gripped[i] ? Color.LimeGreen : S1HomeBtn.BackColor;
         }
 
         // Fabion: раскладка меток координат. Вызывается в конструкторе и после смены языка
         // (ChangeFormLanguage заново применяет ресурсы и вернул бы старое положение).
         void FabionLayout()
         {
+            LayoutSyringes();   // сначала размеры и положения блоков, потом поправки ниже
+
             // Fabion: метка X была растянута под строку статуса Klipper и уехала под lab_prog_cur —
             // возвращаем её в столбец «Machine Pos» над Y, тем же размером и шрифтом
             MachinePosX.AutoSize = false;
@@ -127,7 +204,6 @@ namespace BTP
             label9.Text = "Машина";
             label10.Text = "Текущая";
 
-            LayoutSyringes();
             AddPistonEndstopMarks();
         }
 

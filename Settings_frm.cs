@@ -17,6 +17,29 @@ namespace BTP
             InitializeComponent();
         }
 
+        // Fabion: камер Basler нет, а Basler.Pylon.dll без своих системных библиотек не загружается.
+        // Всё, что касается камер при открытии и закрытии окна, вызывается через эти обёртки —
+        // ошибка загрузки ловится здесь, и окно «Настройки» не падает.
+        static bool CameraPresent(int n)
+        {
+            try { return CameraPresentCore(n); } catch { return false; }
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static bool CameraPresentCore(int n)
+        {
+            return (n == 1 ? ConnectionData.Camera1 : ConnectionData.Camera2) != null;
+        }
+        static void DestroyCamerasSafe()
+        {
+            try { DestroyCamerasCore(); } catch { }
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void DestroyCamerasCore()
+        {
+            DestroyCamera(ConnectionData.Camera1);
+            DestroyCamera(ConnectionData.Camera2);
+        }
+
         // Заполнение таблицы параметров
         private void Settings_frm_Load(object sender, EventArgs e)
         {
@@ -1019,7 +1042,7 @@ namespace BTP
             groupBox14.Enabled = false;
             groupBox13.Enabled = false;
             // Setting for Camera 1
-            if (ConnectionData.Camera1 != null)
+            if (CameraPresent(1))
                 {
                     groupBox11.Enabled = true;
                 }
@@ -1030,7 +1053,7 @@ namespace BTP
 
                 // Settings for Camera 2
 
-                if (ConnectionData.Camera2 != null)
+                if (CameraPresent(2))
                 {
                     groupBox12.Enabled = true;
                 }
@@ -1085,15 +1108,7 @@ namespace BTP
             groupBox14.Enabled = false;
             Camera1EnableCheckBox.Checked = false;
             Camera2EnableCheckBox.Checked = false;
-            try
-            {
-                DestroyCamera(ConnectionData.Camera1);
-                DestroyCamera(ConnectionData.Camera2);
-            }
-            catch (Exception Ex)
-            {
-                MessageBox.Show(Ex.Message);
-            }
+            DestroyCamerasSafe();
         }
 
         // Отключение от камер
