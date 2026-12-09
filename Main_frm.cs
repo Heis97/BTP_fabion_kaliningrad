@@ -44,8 +44,21 @@ namespace BTP
 
 
             //Camera2frm = new Camera2_frm();
+            HideUnusedButtons();
             AddTrajGenButton();
             AddTemperaturePanel();
+        }
+
+        // Fabion: убраны кнопки «Настройки», «Диагностика», «Автомат» и «Сброс»
+        // (окна остаются в программе, просто не открываются с панели)
+        readonly System.Collections.Generic.HashSet<Control> hiddenMainBtns = new System.Collections.Generic.HashSet<Control>();
+        void HideUnusedButtons()
+        {
+            foreach (Control c in new Control[] { SettingsBtn, DiagnosticsBtn, AutoBtn, ResetBtn })
+            {
+                c.Visible = false;
+                hiddenMainBtns.Add(c);
+            }
         }
 
         // Fabion: опрос состояния шлюза 10 раз в секунду, обновление окон, переподключение
@@ -92,8 +105,8 @@ namespace BTP
         private async Task<string> SomeAsyncOperation()
         {
             // Имитация асинхронной работы (например, получение данных)
-           // await Task.Delay(100);
-            var res =  await ConnectionData.Value.device.GetCurStatusAsync();   // Fabion: строка состояния
+            // await Task.Delay(100);
+            var res = await ConnectionData.Value.device.GetCurStatusAsync();   // Fabion: строка состояния
             // Пример данных - можно заменить на реальную логику
             //int randomValue = new Random().Next(1, 100);
             return res;
@@ -267,11 +280,11 @@ namespace BTP
         private void FindHome()
         {
             if (ConnectionData.bConnected)
-            {              
+            {
                 ConnectionData.Value.RunBuffer(ConnectionData.Value.ACSC_BUFFER_0);
                 ConnectionData.Value.RunBuffer(ConnectionData.Value.ACSC_BUFFER_9);
                 ConnectionData.Value.RunBuffer(ConnectionData.Value.ACSC_BUFFER_8);
-               // ConnectionData.Value.RunBuffer(ConnectionData.Value.ACSC_BUFFER_4);
+                // ConnectionData.Value.RunBuffer(ConnectionData.Value.ACSC_BUFFER_4);
             }
         }
 
@@ -280,7 +293,7 @@ namespace BTP
         {
             ConnectionData.Value.xy_vel = ConnectionData.SetXYVel * 60;
             ConnectionData.Value.z_vel = ConnectionData.SetZVel * 60;
-            ConnectionData.Value.e_vel = ConnectionData.SetPtVel*60;
+            ConnectionData.Value.e_vel = ConnectionData.SetPtVel * 60;
             // Задание начальных скоростей
             /* ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_0, ConnectionData.SetXYVel);
              ConnectionData.Value.SetVelocity(ConnectionData.Value.ACSC_AXIS_1, ConnectionData.SetXYVel);
@@ -320,7 +333,7 @@ namespace BTP
             ConnectionData.ControllerIP = manager.GetPrivateString("System", "IPAddress");
             // Чтение максимальных скоростей
             ConnectionData.MaxXYVel = Convert.ToDouble(manager.GetPrivateString("Velocity", "XYVelocity"));
-            ConnectionData.MaxZVel =  Convert.ToDouble(manager.GetPrivateString("Velocity", "ZVelocity"));
+            ConnectionData.MaxZVel = Convert.ToDouble(manager.GetPrivateString("Velocity", "ZVelocity"));
             ConnectionData.MaxPtVel = Convert.ToDouble(manager.GetPrivateString("Velocity", "PtVelocity"));
             ConnectionData.MaxPFVel = Convert.ToDouble(manager.GetPrivateString("Velocity", "PFVelocity"));
             ConnectionData.MaxCTVel = Convert.ToDouble(manager.GetPrivateString("Velocity", "CTVelocity"));
@@ -336,7 +349,7 @@ namespace BTP
 
             // Чтение установленных при последнем запуске программы скоростей
             ConnectionData.SetXYVel = Convert.ToDouble(manager.GetPrivateString("Dynamic", "XYVeloc"));
-            ConnectionData.SetZVel =  Convert.ToDouble(manager.GetPrivateString("Dynamic", "ZVeloc"));
+            ConnectionData.SetZVel = Convert.ToDouble(manager.GetPrivateString("Dynamic", "ZVeloc"));
             ConnectionData.SetPtVel = Convert.ToDouble(manager.GetPrivateString("Dynamic", "PtVeloc"));
             ConnectionData.SetPFVel = Convert.ToDouble(manager.GetPrivateString("Dynamic", "PFVeloc"));
             ConnectionData.SetCTVel = Convert.ToDouble(manager.GetPrivateString("Dynamic", "CTVeloc"));
@@ -421,7 +434,7 @@ namespace BTP
             ConnectionData.OffsetZZero = Convert.ToDouble(manager.GetPrivateString("ZeroPoints", "OffsetZZero"));
 
             //label1.Text = ConnectionData.SetXYVel.ToString();
-            
+
             ConnectionData.zoom = Convert.ToInt32(manager.GetPrivateString("Printhead", "zoom"));
             ConnectionData.focus = Convert.ToInt32(manager.GetPrivateString("Printhead", "focus"));
 
@@ -437,14 +450,14 @@ namespace BTP
             ConnectionData.Ard5 = manager.GetPrivateString("Printhead", "Ard5");
             ConnectionData.Ard6 = manager.GetPrivateString("Printhead", "Ard6");
         }
-        
+
         // Сохранение данных при выходе из программы
         private void SaveData()
         {
             string Path = Application.StartupPath + "\\Data\\Settings.dll";
             INIManager manager = new INIManager(Path);
             // IP адрес контроллера
-          //  manager.WritePrivateString("System", "IPAddress", ConnectionData.ControllerIP);
+            //  manager.WritePrivateString("System", "IPAddress", ConnectionData.ControllerIP);
 
             // Максимальные скорости
             manager.WritePrivateString("Velocity", "XYVelocity", ConnectionData.MaxXYVel.ToString());
@@ -584,53 +597,53 @@ namespace BTP
         {
             var res = "";// ConnectionData.Value.device.reseav();
 
-           // ConnectionData.Value.device.GetCurStatusAsync(); 
-           /* if (ConnectionData.Value.prog != null && !ConnectionData.Value.prog_loaded)
-            {
-                Auto.set_g_code(ConnectionData.Value.prog);
-                ConnectionData.Value.prog_loaded = true;
-            }
-           
-            if (res != null)
-            {
-                if (res.Length != 0)
-                {
-                    //Console.Write(res);
-                    var res_spl = res.Split('\n');
-                    for (int i = 0; i < res_spl.Length; i++)
-                    {
-                        var res_spl_2 = res_spl[i].Split(' ');
-                        if (res_spl_2.Length > 7)
-                        {
-                            if (res_spl_2[0].Contains("cur_pos"))
-                            {
-                                //Console.WriteLine(res_spl[i]);
-                                Manual.set_pos_lab(res_spl_2); 
-                            }
-                        }
-                        if (res_spl_2.Length >= 4)
-                        {
+            // ConnectionData.Value.device.GetCurStatusAsync(); 
+            /* if (ConnectionData.Value.prog != null && !ConnectionData.Value.prog_loaded)
+             {
+                 Auto.set_g_code(ConnectionData.Value.prog);
+                 ConnectionData.Value.prog_loaded = true;
+             }
 
-                            if (res_spl_2[0].Contains("SD"))
-                            {
-                                //Console.WriteLine(res);
-                                var prog = res_spl_2[3].Split('/');
-                                try
-                                {
-                                    var cur_pr = Convert.ToInt32(prog[0]);
-                                    var all_pr = Convert.ToInt32(prog[1]);
-                                    cur_byte_sd_print = cur_pr;
-                                    Auto.set_cur_line(cur_pr);
-                                    Auto.redraw();
-                                   //lab_prog_cur.Text = cur_pr + " from " + all_pr;
-                                }
-                                catch { }
-                            }
-                        }
-                    }
-                }
+             if (res != null)
+             {
+                 if (res.Length != 0)
+                 {
+                     //Console.Write(res);
+                     var res_spl = res.Split('\n');
+                     for (int i = 0; i < res_spl.Length; i++)
+                     {
+                         var res_spl_2 = res_spl[i].Split(' ');
+                         if (res_spl_2.Length > 7)
+                         {
+                             if (res_spl_2[0].Contains("cur_pos"))
+                             {
+                                 //Console.WriteLine(res_spl[i]);
+                                 Manual.set_pos_lab(res_spl_2); 
+                             }
+                         }
+                         if (res_spl_2.Length >= 4)
+                         {
 
-            }*/
+                             if (res_spl_2[0].Contains("SD"))
+                             {
+                                 //Console.WriteLine(res);
+                                 var prog = res_spl_2[3].Split('/');
+                                 try
+                                 {
+                                     var cur_pr = Convert.ToInt32(prog[0]);
+                                     var all_pr = Convert.ToInt32(prog[1]);
+                                     cur_byte_sd_print = cur_pr;
+                                     Auto.set_cur_line(cur_pr);
+                                     Auto.redraw();
+                                    //lab_prog_cur.Text = cur_pr + " from " + all_pr;
+                                 }
+                                 catch { }
+                             }
+                         }
+                     }
+                 }
+
+             }*/
         }
 
 
@@ -701,7 +714,8 @@ namespace BTP
                     }
                     catch { _posPending = false; }
                 }
-            }) { IsBackground = true, Name = "ui-positions" };
+            })
+            { IsBackground = true, Name = "ui-positions" };
             _posThread.Start();
         }
 
@@ -753,7 +767,7 @@ namespace BTP
             btn.UseVisualStyleBackColor = false;
             // справа от самой правой кнопки панели (кроме «Выход» — она прижата к правому краю)
             int right = 0, top = DiagnosticsBtn.Top;
-            foreach (Control ctl in panel1.Controls) if (ctl is Button && ctl != ExitBtn && ctl.Right > right) { right = ctl.Right; top = ctl.Top; }
+            foreach (Control ctl in panel1.Controls) if (ctl is Button && ctl != ExitBtn && !hiddenMainBtns.Contains(ctl) && ctl.Right > right) { right = ctl.Right; top = ctl.Top; }
             btn.Location = new Point(right + 6, top);
             btn.Click += TrajGenBtn_Click;
             panel1.Controls.Add(btn);
@@ -771,7 +785,7 @@ namespace BTP
         {
             // место на нижней панели между последней кнопкой и «Выход»
             int left = 0;
-            foreach (Control ctl in panel1.Controls) if (ctl != ExitBtn && ctl.Right > left) left = ctl.Right;
+            foreach (Control ctl in panel1.Controls) if (ctl != ExitBtn && !hiddenMainBtns.Contains(ctl) && ctl.Right > left) left = ctl.Right;
             left += 12;
             int width = Math.Max(420, ExitBtn.Left - left - 12);
 
@@ -813,15 +827,22 @@ namespace BTP
             var cap = new Label { Text = caption, AutoSize = false, Size = new Size(70, 30), Location = new Point(10, y + 3) };
             setNum = new NumericUpDown
             {
-                Minimum = (decimal)min, Maximum = (decimal)max, Value = (decimal)def,
-                DecimalPlaces = 1, Increment = step,
-                Size = new Size(80, 30), Location = new Point(82, y),
+                Minimum = (decimal)min,
+                Maximum = (decimal)max,
+                Value = (decimal)def,
+                DecimalPlaces = 1,
+                Increment = step,
+                Size = new Size(80, 30),
+                Location = new Point(82, y),
             };
             var range = new Label { Text = min + "–" + max, AutoSize = false, Size = new Size(60, 30), Location = new Point(166, y + 3), ForeColor = Color.Gray };
             on = new CheckBox
             {
-                Text = "Выкл", Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter,
-                Size = new Size(70, 32), Location = new Point(230, y - 1),
+                Text = "Выкл",
+                Appearance = Appearance.Button,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(70, 32),
+                Location = new Point(230, y - 1),
             };
             cur = new Label { Text = "— °C", AutoSize = false, Size = new Size(150, 30), Location = new Point(308, y + 3) };
             gb.Controls.Add(cap);
@@ -861,8 +882,8 @@ namespace BTP
             string LogFile = Application.StartupPath + "\\Log\\Log_" + DateTime.Now.ToString("dd_MM_yyyy_HH_mm_ss") + ".log";
             Console.WriteLine(LogFile);
             //ConnectionData.fileStream = new FileStream(LogFile, FileMode.Create, FileAccess.Write);
-           // ConnectionData.streamWriter = new StreamWriter(ConnectionData.fileStream);
-            
+            // ConnectionData.streamWriter = new StreamWriter(ConnectionData.fileStream);
+
             this.DoubleBuffered = true;
             LoadData();
             SetCommunication();
@@ -883,7 +904,7 @@ namespace BTP
         public void ChangeFormLanguage(AvaliableLocalizations newLocalization)
         {
             Sett sett1 = new Sett();
-           sett1.SetCulture(newLocalization);
+            sett1.SetCulture(newLocalization);
 
             var resources = new ComponentResourceManager(typeof(Main_frm));
             CultureInfo newCultureInfo = new CultureInfo(EnumDescriptionHelper.GetEnumDescription(newLocalization));
@@ -903,10 +924,10 @@ namespace BTP
             }
             resources.ApplyResources(this, "$this", newCultureInfo);
             foreach (var item in SS_Status.Items.Cast<ToolStripItem>().Where(item => (item is ToolStripStatusLabel) != false))
-                   {
-                         resources.ApplyResources(item, item.Name, newCultureInfo);
-                    }
-                TSDD_Language.Text = newCultureInfo.NativeName;
+            {
+                resources.ApplyResources(item, item.Name, newCultureInfo);
+            }
+            TSDD_Language.Text = newCultureInfo.NativeName;
 
             SetCurrenLanguageButtonChecked();
         }
@@ -930,7 +951,7 @@ namespace BTP
             //Camera1frm.ChangeFormLanguage(AvaliableLocalizations.English);
 
         }
-        
+
         private void RussianTSMI_Click(object sender, EventArgs e)
         {
             ChangeFormLanguage(AvaliableLocalizations.Russian);
@@ -944,7 +965,7 @@ namespace BTP
 
         private void Main_frm_FormClosing(object sender, FormClosingEventArgs e)
         {
-            
+
             SaveData();
         }
 
@@ -1060,7 +1081,7 @@ namespace BTP
 
         private void Main_frm_Shown(object sender, EventArgs e)
         {
-            
+
         }
 
         private void FindHomeBtn_Click(object sender, EventArgs e)
@@ -1068,6 +1089,6 @@ namespace BTP
 
         }
 
-        
+
     }
-    }
+}

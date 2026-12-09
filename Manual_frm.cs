@@ -186,7 +186,7 @@ namespace BTP
                         syrSizeBtns[i, j] = b;
                     }
                     origBounds[syrSizeBtns[i, j]] = new Rectangle(h.X + j * (bw + 4), rowY, bw, h.Height);
-                    origFont[syrSizeBtns[i, j]] = origFont[zeroXYZ[i]];
+                    origFont[syrSizeBtns[i, j]] = origFont[zeroXYZ[i]] * 0.65f;   // мельче, чтобы «10 мл» влезало в одну строку
                 }
             }
         }
