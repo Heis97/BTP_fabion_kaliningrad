@@ -63,6 +63,10 @@ namespace BTP
             // убранные кнопки
             button1.Visible = false;       // «Охлаждение шприца»
             HotPlateBtn.Visible = false;   // «Платформа»
+            CoolingBtn.Visible = false;    // «Охлаждение»
+            UVLightBtn.Visible = false;    // «УФ»
+            lab_prog_cur.Visible = false;  // служебная надпись prog_cur
+            manual_xyz_gp.Text = "";       // заголовок «Control»
 
             // нижняя часть блока XY (координаты, скорости) — её высота не меняется
             int lowerTop = int.MaxValue, lowerBottom = 0;
