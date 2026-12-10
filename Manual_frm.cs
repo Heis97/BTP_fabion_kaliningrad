@@ -114,6 +114,23 @@ namespace BTP
                 else { SetFont(ch, 1f); ch.Bounds = new Rectangle(r.X, r.Y + dy, r.Width, r.Height); }   // только сдвиг вниз
             }
 
+            // «Дом» — верхний левый угол блока XY: базирование Z1, Z2, затем X, Y
+            if (homeBtn == null)
+            {
+                homeBtn = new Button { Text = "Дом", TabStop = false };
+                homeBtn.Click += HomeBtn_Click;
+                manual_xyz_gp.Controls.Add(homeBtn);
+            }
+            homeBtn.FlatStyle = S1Btn.FlatStyle;
+            homeBtn.FlatAppearance.BorderColor = S1Btn.FlatAppearance.BorderColor;
+            homeBtn.FlatAppearance.BorderSize = S1Btn.FlatAppearance.BorderSize;
+            homeBtn.ForeColor = S1Btn.ForeColor;
+            homeBtn.BackColor = S1Btn.BackColor;
+            homeBtn.UseVisualStyleBackColor = S1Btn.UseVisualStyleBackColor;
+            homeBtn.Font = new Font(S1Btn.Font.FontFamily, S1Btn.Font.Size, FontStyle.Bold);
+            homeBtn.Bounds = new Rectangle(6, 10, (int)(74 * k), (int)(58 * k));
+            homeBtn.BringToFront();
+
             // шприцы
             int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
             int left = manual_xyz_gp.Right + gap;
@@ -262,6 +279,15 @@ namespace BTP
             int index = bb.ImageIndex; string key = bb.ImageKey;
             bb.ImageList = dst;
             if (!string.IsNullOrEmpty(key)) bb.ImageKey = key; else bb.ImageIndex = index;
+        }
+
+        Button homeBtn;
+        void HomeBtn_Click(object sender, EventArgs e)
+        {
+            if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
+            if (MessageBox.Show("Базирование: сначала Z1 и Z2 едут к концевикам, затем X и Y.\nНачать?", "Дом",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            ConnectionData.Value.HomeXYZ12();
         }
 
         void GripClick(int i)

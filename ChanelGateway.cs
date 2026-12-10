@@ -148,6 +148,8 @@ namespace BTP
         {
             client.Send("num1 M589 X12");
         }
+        // «Дом»: Z1 и Z2, затем X и Y (шлюз, M623)
+        public void HomeXYZ12() { client.Send("main M623"); }
 
         public void HomeDisp(int axis)
         {

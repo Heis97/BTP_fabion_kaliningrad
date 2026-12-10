@@ -47,6 +47,8 @@ namespace BTP
             HideUnusedButtons();
             AddTrajGenButton();
             AddTemperaturePanel();
+            AddPrintFactorsPanel();
+            SetupStatusStrip();
         }
 
         // Fabion: убраны кнопки «Настройки», «Диагностика», «Автомат» и «Сброс»
@@ -92,6 +94,7 @@ namespace BTP
             this.Text = "BTP Fabion — " + text;
             if (Manual != null && !Manual.IsDisposed) Manual.UpdateLabelSafe(text);
             UpdateTemperaturePanel();
+            UpdateStatusStrip(text);
             try
             {
                 if (CallBackMy2.callbackEventHandler != null && Manual != null && Manual.Visible) CallBackMy2.callbackEventHandler("");
@@ -760,11 +763,17 @@ namespace BTP
         {
             var btn = new Button();
             btn.Name = "TrajGenBtn";
-            btn.Text = "Генератор";
-            btn.Size = DiagnosticsBtn.Size;
-            btn.Font = DiagnosticsBtn.Font;
-            btn.BackColor = SystemColors.Control;
-            btn.UseVisualStyleBackColor = false;
+            btn.Text = "ГЕНЕРАТОР";
+            // тот же вид, что у остальных кнопок панели
+            btn.Size = ProgramBtn.Size;
+            btn.Font = ProgramBtn.Font;
+            btn.FlatStyle = ProgramBtn.FlatStyle;
+            btn.FlatAppearance.BorderColor = ProgramBtn.FlatAppearance.BorderColor;
+            btn.FlatAppearance.BorderSize = ProgramBtn.FlatAppearance.BorderSize;
+            btn.ForeColor = ProgramBtn.ForeColor;
+            btn.BackColor = ProgramBtn.BackColor;
+            btn.UseVisualStyleBackColor = ProgramBtn.UseVisualStyleBackColor;
+            btn.TextAlign = ProgramBtn.TextAlign;
             // справа от самой правой кнопки панели (кроме «Выход» — она прижата к правому краю)
             int right = 0, top = DiagnosticsBtn.Top;
             foreach (Control ctl in panel1.Controls) if (ctl is Button && ctl != ExitBtn && !hiddenMainBtns.Contains(ctl) && ctl.Right > right) { right = ctl.Right; top = ctl.Top; }
@@ -787,7 +796,7 @@ namespace BTP
             int left = 0;
             foreach (Control ctl in panel1.Controls) if (ctl != ExitBtn && !hiddenMainBtns.Contains(ctl) && ctl.Right > left) left = ctl.Right;
             left += 12;
-            int width = Math.Max(420, ExitBtn.Left - left - 12);
+            int width = 470;   // справа от неё — панель коэффициентов печати
 
             var gb = new GroupBox
             {
@@ -860,6 +869,92 @@ namespace BTP
         }
 
         // 10 раз в секунду: текущая температура и уставка, которую подтвердила плата
+        //---------------- Fabion: коэффициенты экструзии и скорости печати (в реальном времени) ----------------
+        // Шлюз применяет их к строкам программы по мере отправки на плату (M617 — экструзия, M618 — скорость),
+        // поэтому изменение действует на печать через небольшую очередь уже отправленных строк.
+        TrackBar extrBar, speedBar;
+        Label extrVal, speedVal;
+        System.Windows.Forms.Timer factorSendTimer;
+        bool extrDirty, speedDirty;
+
+        void AddPrintFactorsPanel()
+        {
+            var temp = panel1.Controls["temp_gb"];
+            int left = temp != null ? temp.Right + 8 : 900;
+            int width = Math.Max(360, ExitBtn.Left - left - 12);
+            var gb = new GroupBox
+            {
+                Name = "factors_gb",
+                Text = "Печать, %",
+                Font = new Font("Segoe UI", 11f),
+                Location = new Point(left, 0),
+                Size = new Size(width, panel1.Height - 4),
+            };
+            CreateFactorRow(gb, 22, "Экструзия", out extrBar, out extrVal);
+            CreateFactorRow(gb, 62, "Скорость", out speedBar, out speedVal);
+            extrBar.ValueChanged += (o, e) => { extrVal.Text = extrBar.Value + " %"; extrDirty = true; };
+            speedBar.ValueChanged += (o, e) => { speedVal.Text = speedBar.Value + " %"; speedDirty = true; };
+            panel1.Controls.Add(gb);
+
+            // отправка с задержкой 0,2 с, чтобы перетаскивание не превращалось в поток команд
+            factorSendTimer = new System.Windows.Forms.Timer { Interval = 200 };
+            factorSendTimer.Tick += (o, e) =>
+            {
+                var ch = ConnectionData.Value;
+                if (ch == null || !ch.client.Connected) return;
+                if (extrDirty) { extrDirty = false; ch.SetExtrusionFactor(extrBar.Value); }
+                if (speedDirty) { speedDirty = false; ch.SetSpeedFactor(speedBar.Value); }
+            };
+            factorSendTimer.Start();
+        }
+        void CreateFactorRow(GroupBox gb, int y, string caption, out TrackBar bar, out Label val)
+        {
+            var cap = new Label { Text = caption, AutoSize = false, Size = new Size(95, 30), Location = new Point(10, y + 6) };
+            bar = new TrackBar
+            {
+                Minimum = 10, Maximum = 200, Value = 100, TickFrequency = 10, SmallChange = 1, LargeChange = 10,
+                AutoSize = false, Size = new Size(gb.Width - 260, 36), Location = new Point(105, y),
+            };
+            val = new Label { Text = "100 %", AutoSize = false, Size = new Size(70, 30), Location = new Point(gb.Width - 150, y + 6) };
+            var b = bar;
+            var reset = new Button { Text = "100", Size = new Size(60, 30), Location = new Point(gb.Width - 75, y + 2) };
+            reset.Click += (o, e) => b.Value = 100;
+            gb.Controls.Add(cap); gb.Controls.Add(bar); gb.Controls.Add(val); gb.Controls.Add(reset);
+        }
+
+        //---------------- Fabion: строка состояния внизу окна ----------------
+        // Связь со шлюзом, состояние лазеров и состояние машины. Столбики осей (X | Y | Z1 … ZOOM) не используются — скрыты.
+        ToolStripStatusLabel lasersTL;
+        void SetupStatusStrip()
+        {
+            SS_Status.Font = new Font("Segoe UI", 10f);
+            int a = SS_Status.Items.IndexOf(toolStripStatusLabel3), b = SS_Status.Items.IndexOf(ZoomStatusTL);
+            for (int i = a; i >= 0 && i <= b; i++) SS_Status.Items[i].Visible = false;
+            lasersTL = new ToolStripStatusLabel { Text = "Лазеры: —" };
+            int at = SS_Status.Items.IndexOf(IPAdressLabel) + 1;
+            SS_Status.Items.Insert(at, new ToolStripStatusLabel { Text = "|" });
+            SS_Status.Items.Insert(at + 1, lasersTL);
+            toolStripStatusLabel2.Text = "| Состояние:";
+        }
+        void UpdateStatusStrip(string statusText)
+        {
+            var ch = ConnectionData.Value;
+            if (ch == null || lasersTL == null) return;
+            var st = ch.client.State;
+            bool conn = ch.client.Connected;
+            bool fresh = conn && (DateTime.Now - st.LastUpdate).TotalSeconds < 2;
+            TSDD_Connection.Text = "Шлюз " + ch.client.Host + ":" + ch.client.Port;
+            IPAdressLabel.Text = !conn ? "нет связи" : fresh ? "подключено" : "шлюз на связи, плата молчит";
+            IPAdressLabel.ForeColor = !conn ? Color.Red : fresh ? Color.Green : Color.DarkOrange;
+            if (!fresh) { lasersTL.Text = "Лазеры: —"; lasersTL.BackColor = SystemColors.Control; }
+            else
+            {
+                lasersTL.Text = "Лазер 1: " + (st.Lasers[0] ? "цел" : "ПЕРЕКРЫТ") + "   Лазер 2: " + (st.Lasers[1] ? "цел" : "ПЕРЕКРЫТ");
+                lasersTL.BackColor = (st.Lasers[0] && st.Lasers[1]) ? SystemColors.Control : Color.Red;
+            }
+            Indicator.Text = statusText;
+        }
+
         void UpdateTemperaturePanel()
         {
             var ch = ConnectionData.Value;
