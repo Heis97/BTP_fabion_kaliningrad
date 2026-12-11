@@ -115,7 +115,7 @@ namespace BTP
             // «Дом» — верхний левый угол блока XY: базирование Z1, Z2, затем X, Y
             if (homeBtn == null)
             {
-                homeBtn = new Button { Text = "Дом", TabStop = false };
+                homeBtn = new Button { TabStop = false };
                 homeBtn.Click += HomeBtn_Click;
                 manual_xyz_gp.Controls.Add(homeBtn);
             }
@@ -132,7 +132,7 @@ namespace BTP
             // «Дом E» — под «Дом»: базирование кареток поршней (отдельно, т.к. шприцы не всегда можно снять)
             if (homeEBtn == null)
             {
-                homeEBtn = new Button { Text = "Дом E", TabStop = false };
+                homeEBtn = new Button { TabStop = false };
                 homeEBtn.Click += HomeEBtn_Click;
                 manual_xyz_gp.Controls.Add(homeEBtn);
             }
@@ -145,6 +145,24 @@ namespace BTP
             homeEBtn.Font = homeBtn.Font;
             homeEBtn.Bounds = new Rectangle(6, homeBtn.Bottom + 8, homeBtn.Width, homeBtn.Height);
             homeEBtn.BringToFront();
+            FitText(homeBtn, "Калибровка XYZ");
+            FitText(homeEBtn, "Калибровка E");
+
+            // крест XY — правее, чтобы не заезжал под кнопки калибровки XYZ / E (кнопки S1, S2 остаются на месте)
+            var notCross = new Control[] { homeBtn, homeEBtn, S1Btn, S2Btn, S3Btn };
+            int crossShift = 0;
+            foreach (Control ch in manual_xyz_gp.Controls)
+            {
+                if (Array.IndexOf(notCross, ch) >= 0 || !origBounds.TryGetValue(ch, out var r0) || r0.Top >= XY_CROSS_BOTTOM || !ch.Visible) continue;
+                if (ch.Bottom > homeBtn.Top && ch.Top < homeEBtn.Bottom)
+                    crossShift = Math.Max(crossShift, homeBtn.Right + 10 - ch.Left);
+            }
+            if (crossShift > 0)
+                foreach (Control ch in manual_xyz_gp.Controls)
+                    if (Array.IndexOf(notCross, ch) < 0 && origBounds.TryGetValue(ch, out var r1) && r1.Top < XY_CROSS_BOTTOM)
+                        ch.Left += crossShift;
+
+            LayoutCoordSystemBtns();
 
             // шприцы
             int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
@@ -175,6 +193,82 @@ namespace BTP
                 UpdateGripBtn(i);
             }
             UpdateSyringeSizeBtns();
+
+            // «Калибровка» в блоках шприцов — по лазерам
+            foreach (var cb in new[] { S1CalibrateBtn, S2CalibrateBtn, S3CalibrateBtn })
+                FitText(cb, "Лазерная калибровка");
+        }
+
+        // Текст кнопки; шрифт уменьшается, пока текст не влезет (в одну или две строки)
+        static void FitText(Button b, string text)
+        {
+            b.Text = text;
+            var f = b.Font;
+            var area = new Size(b.Width - 8, b.Height - 6);
+            var flags = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter;
+            float size = f.Size;
+            while (size > 6)
+            {
+                using (var test = new Font(f.FontFamily, size, f.Style, f.Unit, f.GdiCharSet))
+                {
+                    var need = TextRenderer.MeasureText(text, test, new Size(area.Width, int.MaxValue), flags);
+                    if (need.Width <= area.Width && need.Height <= area.Height) break;
+                }
+                size -= 0.5f;
+            }
+            if (size != f.Size) b.Font = new Font(f.FontFamily, size, f.Style, f.Unit, f.GdiCharSet);
+        }
+
+        // Система координат печати: «Ручная» (нули, выставленные «0 XYZ») или «Авто» (по лазерной калибровке).
+        // Две кнопки справа от координат, нажата всегда ровно одна (шлюз: M641 0 / 1).
+        RadioButton coordManualBtn, coordAutoBtn;
+        Label coordLbl;
+        void LayoutCoordSystemBtns()
+        {
+            if (coordManualBtn == null)
+            {
+                coordLbl = new Label { Text = "Система координат", AutoSize = true };
+                coordManualBtn = new RadioButton { Text = "Ручная", Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter, TabStop = false, AutoCheck = false };
+                coordAutoBtn = new RadioButton { Text = "Авто", Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter, TabStop = false, AutoCheck = false };
+                coordManualBtn.Click += (s, e) => SetCoordSystem(false);
+                coordAutoBtn.Click += (s, e) => SetCoordSystem(true);
+                manual_xyz_gp.Controls.Add(coordLbl);
+                manual_xyz_gp.Controls.Add(coordManualBtn);
+                manual_xyz_gp.Controls.Add(coordAutoBtn);
+            }
+            coordLbl.Font = label10.Font;
+            int x = Math.Max(label10.Right, Math.Max(XToolPos.Right, ZToolPos.Right)) + 40;
+            coordLbl.Location = new Point(x, label10.Top);
+            int top = XToolPos.Top, bottom = ZToolPos.Bottom;
+            int bh = Math.Max(26, (bottom - top - 6) / 2), bw = 130;
+            foreach (var b in new[] { coordManualBtn, coordAutoBtn })
+            {
+                b.FlatStyle = FlatStyle.Flat;
+                b.FlatAppearance.BorderColor = S1Btn.FlatAppearance.BorderColor;
+                b.FlatAppearance.BorderSize = Math.Max(1, S1Btn.FlatAppearance.BorderSize);
+                b.FlatAppearance.CheckedBackColor = Color.YellowGreen;
+                b.ForeColor = S1Btn.ForeColor;
+                b.BackColor = S1Btn.BackColor;
+                b.Font = new Font(label10.Font.FontFamily, label10.Font.Size, FontStyle.Regular);
+            }
+            coordManualBtn.Bounds = new Rectangle(x, top, bw, bh);
+            coordAutoBtn.Bounds = new Rectangle(x, top + bh + 6, bw, bh);
+            coordLbl.BringToFront(); coordManualBtn.BringToFront(); coordAutoBtn.BringToFront();
+            UpdateCoordSystemBtns();
+        }
+        void SetCoordSystem(bool auto)
+        {
+            var c = ConnectionData.Value;
+            if (c == null || !c.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); UpdateCoordSystemBtns(); return; }
+            c.SetAutoCoordSystem(auto);
+            UpdateCoordSystemBtns();
+        }
+        void UpdateCoordSystemBtns()
+        {
+            if (coordManualBtn == null) return;
+            bool auto = ConnectionData.Value != null && ConnectionData.Value.AutoCoordSystem;
+            coordManualBtn.Checked = !auto;
+            coordAutoBtn.Checked = auto;
         }
 
         // Внутри блока шприца: убраны «Поиск нуля» и «0 XY», «Калибровка» и «0 XYZ» подняты,
@@ -312,7 +406,7 @@ namespace BTP
             // только при первом базировании поршней за запуск программы
             if (!homeWarned)
             {
-                if (MessageBox.Show("Убедитесь, что в экструдерах нет шприцов", "Дом E",
+                if (MessageBox.Show("Убедитесь, что в экструдерах нет шприцов", "Калибровка E",
                         MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
                 homeWarned = true;
             }
