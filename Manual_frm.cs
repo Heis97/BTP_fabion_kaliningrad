@@ -129,6 +129,23 @@ namespace BTP
             homeBtn.Bounds = new Rectangle(6, 10, (int)(74 * k), (int)(58 * k));
             homeBtn.BringToFront();
 
+            // «Дом E» — под «Дом»: базирование кареток поршней (отдельно, т.к. шприцы не всегда можно снять)
+            if (homeEBtn == null)
+            {
+                homeEBtn = new Button { Text = "Дом E", TabStop = false };
+                homeEBtn.Click += HomeEBtn_Click;
+                manual_xyz_gp.Controls.Add(homeEBtn);
+            }
+            homeEBtn.FlatStyle = homeBtn.FlatStyle;
+            homeEBtn.FlatAppearance.BorderColor = homeBtn.FlatAppearance.BorderColor;
+            homeEBtn.FlatAppearance.BorderSize = homeBtn.FlatAppearance.BorderSize;
+            homeEBtn.ForeColor = homeBtn.ForeColor;
+            homeEBtn.BackColor = homeBtn.BackColor;
+            homeEBtn.UseVisualStyleBackColor = homeBtn.UseVisualStyleBackColor;
+            homeEBtn.Font = homeBtn.Font;
+            homeEBtn.Bounds = new Rectangle(6, homeBtn.Bottom + 8, homeBtn.Width, homeBtn.Height);
+            homeEBtn.BringToFront();
+
             // шприцы
             int w = (int)(g0.Width * k), h = (int)(g0.Height * k);
             int left = manual_xyz_gp.Right + gap;
@@ -280,18 +297,26 @@ namespace BTP
         }
 
         Button homeBtn;
-        static bool homeWarned;   // предупреждение про шприцы — один раз за запуск программы
+        Button homeEBtn;
+        static bool homeWarned;   // предупреждение про шприцы у «Дом E» — один раз за запуск программы
         void HomeBtn_Click(object sender, EventArgs e)
         {
             if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
-            // только при первом базировании за запуск: каретки поршней едут до нижних концевиков, шприцы мешают
+            ConnectionData.Value.HomeXYZ12();
+        }
+
+        // «Дом E»: каретки поршней E1, E2 едут до нижних концевиков — шприцы при этом должны быть сняты
+        void HomeEBtn_Click(object sender, EventArgs e)
+        {
+            if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
+            // только при первом базировании поршней за запуск программы
             if (!homeWarned)
             {
-                if (MessageBox.Show("Убедитесь, что в экструдерах нет шприцов", "Дом",
+                if (MessageBox.Show("Убедитесь, что в экструдерах нет шприцов", "Дом E",
                         MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
                 homeWarned = true;
             }
-            ConnectionData.Value.HomeXYZ12();
+            ConnectionData.Value.HomePistons();
         }
 
         void GripClick(int i)
@@ -339,7 +364,7 @@ namespace BTP
         // под кнопкой «поршень −» — концевик оси E n (нижний). Красный = сработал.
         // Уровень пина SYR_END, при котором концевик считается сработавшим
         // (подтяжка к питанию: концевик на замыкание к GND даёт 0). Если горит наоборот — поставьте 1.
-        const int SYR_END_TRIGGERED_LEVEL = 0;
+        const int SYR_END_TRIGGERED_LEVEL = 1;   // как syr_end_trig_level в settings_printer.json шлюза
         readonly PictureBox[] pistUpper = new PictureBox[3];
         readonly PictureBox[] pistLower = new PictureBox[3];
         void AddPistonEndstopMarks()
