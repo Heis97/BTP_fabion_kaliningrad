@@ -126,7 +126,13 @@ namespace BTP
             homeBtn.BackColor = S1Btn.BackColor;
             homeBtn.UseVisualStyleBackColor = S1Btn.UseVisualStyleBackColor;
             homeBtn.Font = new Font(S1Btn.Font.FontFamily, S1Btn.Font.Size, FontStyle.Bold);
-            homeBtn.Bounds = new Rectangle(6, 10, (int)(74 * k), (int)(58 * k));
+            // кнопки калибровки — крупные, до левого плеча креста (-X): две друг под другом над ним
+            int armTop = int.MaxValue;
+            foreach (Control ch in manual_xyz_gp.Controls)
+                if (IsCrossControl(ch) && ch.Left < 60) armTop = Math.Min(armTop, ch.Top);
+            if (armTop == int.MaxValue) armTop = (int)(220 * k);
+            int hbH = Math.Max(40, (armTop - 10 - 8 - 6) / 2);
+            homeBtn.Bounds = new Rectangle(6, 10, (int)(120 * k), hbH);
             homeBtn.BringToFront();
 
             // «Дом E» — под «Дом»: базирование кареток поршней (отдельно, т.к. шприцы не всегда можно снять)
@@ -142,25 +148,21 @@ namespace BTP
             homeEBtn.ForeColor = homeBtn.ForeColor;
             homeEBtn.BackColor = homeBtn.BackColor;
             homeEBtn.UseVisualStyleBackColor = homeBtn.UseVisualStyleBackColor;
-            homeEBtn.Font = homeBtn.Font;
+            homeEBtn.Font = new Font(S1Btn.Font.FontFamily, S1Btn.Font.Size, FontStyle.Bold);
             homeEBtn.Bounds = new Rectangle(6, homeBtn.Bottom + 8, homeBtn.Width, homeBtn.Height);
             homeEBtn.BringToFront();
             FitText(homeBtn, "Калибровка XYZ");
             FitText(homeEBtn, "Калибровка E");
 
             // крест XY — правее, чтобы не заезжал под кнопки калибровки XYZ / E (кнопки S1, S2 остаются на месте)
-            var notCross = new Control[] { homeBtn, homeEBtn, S1Btn, S2Btn, S3Btn };
             int crossShift = 0;
             foreach (Control ch in manual_xyz_gp.Controls)
-            {
-                if (Array.IndexOf(notCross, ch) >= 0 || !origBounds.TryGetValue(ch, out var r0) || r0.Top >= XY_CROSS_BOTTOM || !ch.Visible) continue;
-                if (ch.Bottom > homeBtn.Top && ch.Top < homeEBtn.Bottom)
+                if (IsCrossControl(ch) && ch.Bottom > homeBtn.Top && ch.Top < homeEBtn.Bottom)
                     crossShift = Math.Max(crossShift, homeBtn.Right + 10 - ch.Left);
-            }
             if (crossShift > 0)
                 foreach (Control ch in manual_xyz_gp.Controls)
-                    if (Array.IndexOf(notCross, ch) < 0 && origBounds.TryGetValue(ch, out var r1) && r1.Top < XY_CROSS_BOTTOM)
-                        ch.Left += crossShift;
+                    if (IsCrossControl(ch)) ch.Left += crossShift;
+            ApplyCalibColors();
 
             LayoutCoordSystemBtns();
 
@@ -197,6 +199,63 @@ namespace BTP
             // «Калибровка» в блоках шприцов — по лазерам
             foreach (var cb in new[] { S1CalibrateBtn, S2CalibrateBtn, S3CalibrateBtn })
                 FitText(cb, "Лазерная калибровка");
+        }
+
+        // Кнопки креста XY (верхняя часть блока, кроме кнопок калибровки, S1..S3 и скрытых).
+        // Visible здесь не подходит: до показа формы он false у всех.
+        bool IsCrossControl(Control ch)
+        {
+            if (ch == homeBtn || ch == homeEBtn || ch == S1Btn || ch == S2Btn || ch == S3Btn) return false;
+            if (ch == button1 || ch == HotPlateBtn || ch == CoolingBtn || ch == UVLightBtn || ch == lab_prog_cur || ch == SetMachineZero || ch == SetWorkZero) return false;
+            return origBounds.TryGetValue(ch, out var r) && r.Top < XY_CROSS_BOTTOM;
+        }
+
+        // Подсветка выполненных калибровок зелёным: XYZ и E — по концевикам после нажатия кнопки
+        // (держится до следующего нажатия или перезапуска программы), лазерная — по данным шлюза.
+        enum CalibState { None, Running, Done }
+        CalibState calXYZ = CalibState.None, calE = CalibState.None;
+        bool calXYZSeenStage;
+        DateTime calXYZStart, calEStart;
+        readonly bool[] calLaser = new bool[3];
+        void UpdateCalibState(Connection.GatewayState st)
+        {
+            bool changed = false;
+            var now = DateTime.Now;
+            if (calXYZ == CalibState.Running)
+            {
+                // плата: стадия базирования 1 (Z) -> 2 (XY) -> 0; в конце все оси стоят на концевиках
+                if (st.HomingStage != 0) calXYZSeenStage = true;
+                else if (calXYZSeenStage || (now - calXYZStart).TotalSeconds > 5)
+                {
+                    bool ok = calXYZSeenStage && st.Endstops[0] && st.Endstops[1];
+                    for (int i = 0; i < SYRINGES_SHOWN; i++) ok &= st.Endstops[2 + 2 * i];   // Z1, Z2(, Z3)
+                    calXYZ = ok ? CalibState.Done : CalibState.None;
+                    changed = true;
+                }
+            }
+            if (calE == CalibState.Running && (now - calEStart).TotalSeconds > 1.5 && !st.MotorsMoving)
+            {
+                bool ok = true;
+                for (int i = 0; i < SYRINGES_SHOWN; i++) ok &= st.Endstops[3 + 2 * i];        // E1, E2(, E3)
+                calE = ok ? CalibState.Done : CalibState.None;
+                changed = true;
+            }
+            for (int i = 0; i < 3; i++)
+                if (calLaser[i] != st.NozzleCalibrated[i]) { calLaser[i] = st.NozzleCalibrated[i]; changed = true; }
+            if (changed) ApplyCalibColors();
+        }
+        void ApplyCalibColors()
+        {
+            if (homeBtn == null) return;
+            SetDoneColor(homeBtn, calXYZ == CalibState.Done, S1Btn);
+            SetDoneColor(homeEBtn, calE == CalibState.Done, S1Btn);
+            var calib = new[] { S1CalibrateBtn, S2CalibrateBtn, S3CalibrateBtn };
+            for (int i = 0; i < 3; i++) SetDoneColor(calib[i], calLaser[i], S1GetZeroBtn);
+        }
+        static void SetDoneColor(Button b, bool done, Button like)
+        {
+            b.UseVisualStyleBackColor = !done && like.UseVisualStyleBackColor;
+            b.BackColor = done ? Color.LimeGreen : like.BackColor;
         }
 
         // Текст кнопки; шрифт уменьшается, пока текст не влезет (в одну или две строки)
@@ -397,6 +456,8 @@ namespace BTP
         {
             if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
             ConnectionData.Value.HomeXYZ12();
+            calXYZ = CalibState.Running; calXYZSeenStage = false; calXYZStart = DateTime.Now;
+            ApplyCalibColors();
         }
 
         // «Дом E»: каретки поршней E1, E2 едут до нижних концевиков — шприцы при этом должны быть сняты
@@ -411,6 +472,8 @@ namespace BTP
                 homeWarned = true;
             }
             ConnectionData.Value.HomePistons();
+            calE = CalibState.Running; calEStart = DateTime.Now;
+            ApplyCalibColors();
         }
 
         void GripClick(int i)
@@ -509,6 +572,7 @@ namespace BTP
             SetIfChanged(XToolPos, 3, st.PosCurrent[0]);
             SetIfChanged(YToolPos, 4, st.PosCurrent[1]);
             SetIfChanged(ZToolPos, 5, st.PosCurrent[2]);
+            UpdateCalibState(st);
         }
         void SetIfChanged(Label lab, int i, double v)
         {

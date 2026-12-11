@@ -39,6 +39,7 @@ namespace Connection
         public bool HasTemperatureTargets;              // прошивка присылает поля 14–16
         public int[] NozzleSearch = new int[3];         // 0 — нет, 1 — ищет, 2 — найдено
         public int HomingStage;                         // 0 — нет, 1 — Z, 2 — XY
+        public bool[] NozzleCalibrated = new bool[3];   // лазерная калибровка шприца выполнена (шлюз)
 
         public int ActiveTool;                          // 0..2
         public double[] PosCurrent = new double[3];     // текущая СК (X Y Z)
@@ -57,6 +58,7 @@ namespace Connection
             s.SyrEnd = (int[])SyrEnd.Clone();
             s.Endstops = (bool[])Endstops.Clone();
             s.NozzleSearch = (int[])NozzleSearch.Clone();
+            s.NozzleCalibrated = (bool[])NozzleCalibrated.Clone();
             s.PosCurrent = (double[])PosCurrent.Clone();
             s.PosMachine = (double[])PosMachine.Clone();
             s.PosTool = (double[])PosTool.Clone();
@@ -307,6 +309,8 @@ namespace Connection
                         int[] motorOfField = { 2, 4, 6, 3, 5, 7 };   // Z1 Z2 Z3 E1 E2 E3
                         for (int i = 0; i < 6; i++) s.MotorMm[motorOfField[i]] = D(t[k + 1 + i]);
                     }
+                    if (t.Length >= k + 8)
+                        for (int i = 0; i < 3; i++) s.NozzleCalibrated[i] = Digit(t[k + 7], i) == 1;
                 }
                 s.LastUpdate = DateTime.Now;
             }
