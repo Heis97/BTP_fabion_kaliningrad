@@ -251,7 +251,7 @@ namespace BTP
         {
             client.Send("main M612 0 0 0 0 1 1 1 0");
         }
-        public void calibrateDisp() { client.Send("main M631"); }
+        public void calibrateDisp() { client.Send("main M631 1"); }   // 1 — калибровать заново, даже если уже откалиброван
 
         public void SetServo(int index, int value)
         {
