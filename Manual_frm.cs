@@ -201,6 +201,14 @@ namespace BTP
                 FitText(cb, "Лазерная калибровка");
         }
 
+        // Лазерная калибровка шприца i. Цвет кнопки — по состоянию из шлюза (зелёная = откалиброван).
+        void CalibrateSyringe(int i)
+        {
+            if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
+            ConnectionData.Value.calibrateDisp(i);
+            ApplyCalibColors();
+        }
+
         // Кнопки креста XY (верхняя часть блока, кроме кнопок калибровки, S1..S3 и скрытых).
         // Visible здесь не подходит: до показа формы он false у всех.
         bool IsCrossControl(Control ch)
@@ -2669,51 +2677,17 @@ namespace BTP
                */
         private void S1CalibrateBtn_Click(object sender, EventArgs e)
         {
-            if (ConnectionData.bConnected)
-            {
-                if (S1CalibrateBtn.BackColor == SystemColors.Control)
-                {
-                    S1CalibrateBtn.BackColor = Color.YellowGreen;
-                    ConnectionData.Value.calibrateDisp();
-                }
-                else
-                {
-                    S1CalibrateBtn.BackColor = SystemColors.Control;
-                    //ConnectionData.Value.SetOutput(0, 4, 0);        // Выключение выхода OUT(0).4
-                }
-            }
+            CalibrateSyringe(0);   // Fabion: калибруется именно этот шприц (он становится активным)
         }
 
         private void S2CalibrateBtn_Click(object sender, EventArgs e)
         {
-            if (ConnectionData.bConnected)
-            {
-                if (S2CalibrateBtn.BackColor == SystemColors.Control)
-                {
-                    S2CalibrateBtn.BackColor = Color.YellowGreen;
-                    ConnectionData.Value.calibrateDisp();
-                }
-                else
-                {
-                    S2CalibrateBtn.BackColor = SystemColors.Control;
-                }
-            }
+            CalibrateSyringe(1);   // Fabion: калибруется именно этот шприц (он становится активным)
         }
 
         private void S3CalibrateBtn_Click(object sender, EventArgs e)
         {
-            if (ConnectionData.bConnected)
-            {
-                if (S3CalibrateBtn.BackColor == SystemColors.Control)
-                {
-                    S3CalibrateBtn.BackColor = Color.YellowGreen;
-                    ConnectionData.Value.calibrateDisp();
-                }
-                else
-                {
-                    S3CalibrateBtn.BackColor = SystemColors.Control;
-                }
-            }
+            CalibrateSyringe(2);   // Fabion: калибруется именно этот шприц (он становится активным)
         }
 
         private void S1DiamTB_KeyPress(object sender, KeyPressEventArgs e)

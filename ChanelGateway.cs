@@ -258,6 +258,12 @@ namespace BTP
             client.Send("main M612 0 0 0 0 1 1 1 0");
         }
         public void calibrateDisp() { client.Send("main M631 1"); }   // 1 — калибровать заново, даже если уже откалиброван
+        // Лазерная калибровка шприца n: сделать его активным, затем калибровать (заново)
+        public void calibrateDisp(int n)
+        {
+            setActiveDisp(n);
+            client.Send("main M631 1");
+        }
 
         public void SetServo(int index, int value)
         {

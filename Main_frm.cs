@@ -998,7 +998,7 @@ namespace BTP
             bool conn = ch.client.Connected;
             bool fresh = conn && (DateTime.Now - st.LastUpdate).TotalSeconds < 2;
             TSDD_Connection.Text = "Шлюз " + ch.client.Host + ":" + ch.client.Port;
-            IPAdressLabel.Text = !conn ? "нет связи" : fresh ? "подключено" : "шлюз на связи, плата молчит";
+            IPAdressLabel.Text = !conn ? "нет связи с сервером" : fresh ? "подключено" : "сервер работает, контроллер не подключен";
             IPAdressLabel.ForeColor = !conn ? Color.Red : fresh ? Color.Green : Color.DarkOrange;
             if (!fresh) { lasersTL.Text = "Лазеры: —"; lasersTL.BackColor = SystemColors.Control; }
             else
