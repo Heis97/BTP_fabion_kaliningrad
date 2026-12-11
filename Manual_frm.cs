@@ -40,8 +40,6 @@ namespace BTP
         // вместе с кнопками (свои копии списков картинок), так что вид и цвета не меняются.
         // Кнопки «Платформа» и «Охлаждение шприца» убраны (температура — на главном экране),
         // координаты и скорости стоят под увеличенным блоком XY. Под каждым шприцом — кнопка захвата.
-        const int SERVO_GRIP_ANGLE = 72;      // «Захватить шприц»
-        const int SERVO_RELEASE_ANGLE = 54;   // «Отпустить шприц»
         const int XY_CROSS_BOTTOM = 400;      // в дизайнере: всё выше — кнопки XY, ниже — координаты и скорости
         readonly System.Collections.Generic.Dictionary<Control, Rectangle> origBounds = new System.Collections.Generic.Dictionary<Control, Rectangle>();
         readonly System.Collections.Generic.Dictionary<Control, float> origFont = new System.Collections.Generic.Dictionary<Control, float>();
@@ -282,11 +280,17 @@ namespace BTP
         }
 
         Button homeBtn;
+        static bool homeWarned;   // предупреждение про шприцы — один раз за запуск программы
         void HomeBtn_Click(object sender, EventArgs e)
         {
             if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
-            if (MessageBox.Show("Базирование: сначала Z1 и Z2 едут к концевикам, затем X и Y.\nНачать?", "Дом",
-                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            // только при первом базировании за запуск: каретки поршней едут до нижних концевиков, шприцы мешают
+            if (!homeWarned)
+            {
+                if (MessageBox.Show("Убедитесь, что в экструдерах нет шприцов", "Дом",
+                        MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+                homeWarned = true;
+            }
             ConnectionData.Value.HomeXYZ12();
         }
 
@@ -294,7 +298,10 @@ namespace BTP
         {
             if (ConnectionData.Value == null || !ConnectionData.Value.client.Connected) { MessageBox.Show("Нет связи со шлюзом"); return; }
             gripped[i] = !gripped[i];
-            ConnectionData.Value.SetServoAngle(i, gripped[i] ? SERVO_GRIP_ANGLE : SERVO_RELEASE_ANGLE);
+            // захват: каретка поршня едет до штока, по концевику штока серво зажимает шприц;
+            // отпустить: серво открывается. Положения серво — в settings_printer.json шлюза.
+            if (gripped[i]) ConnectionData.Value.GripSyringe(i);
+            else ConnectionData.Value.SyringeServo(i, false);
             UpdateGripBtn(i);
         }
         void UpdateGripBtn(int i)

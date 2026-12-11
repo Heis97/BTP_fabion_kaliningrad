@@ -148,8 +148,12 @@ namespace BTP
         {
             client.Send("num1 M589 X12");
         }
-        // «Дом»: Z1 и Z2, затем X и Y (шлюз, M623)
+        // «Дом»: Z1, Z2 и каретки поршней E1, E2, затем X и Y (шлюз, M623)
         public void HomeXYZ12() { client.Send("main M623"); }
+        // Захват шприца n (0..2): каретка поршня до штока, затем серво зажимает (шлюз M624 → плата)
+        public void GripSyringe(int n) { client.Send("main M624 " + n); }
+        // Серво шприца n: открыть/закрыть, положения из settings_printer.json (шлюз M625)
+        public void SyringeServo(int n, bool close) { client.Send("main M625 " + n + " " + (close ? 1 : 0)); }
 
         public void HomeDisp(int axis)
         {
