@@ -661,11 +661,22 @@ namespace BTP
             port = 62000;
             // var host = string.IsNullOrWhiteSpace(ConnectionData.com_main) || ConnectionData.com_main.StartsWith("COM") ? "127.0.0.1" : ConnectionData.com_main;
             if (ConnectionData.Value != null) ConnectionData.Value.client.Close();
+            bool started = StartGatewayIfNeeded();
             ConnectionData.Value = new ChanelGateway(host, port);
             var ch = ConnectionData.Value;
             ch.client.OnMessage += msg => Console.WriteLine("[шлюз] " + msg);
 
-            var ok = await Task.Run(() => ch.Connect());
+            // шлюз только что запущен — ждём, пока он откроет порт (до 30 с), потом подключаемся
+            var ok = await Task.Run(() =>
+            {
+                var until = DateTime.Now.AddSeconds(started ? 30 : 0);
+                while (true)
+                {
+                    if (ch.Connect()) return true;
+                    if (DateTime.Now >= until || (gatewayProc != null && gatewayProc.HasExited)) return false;
+                    Thread.Sleep(500);
+                }
+            });
             ConnectionData.bConnected = ok;
             if (!ok) Console.WriteLine("Шлюз " + host + ":" + port + " недоступен — повторю подключение автоматически");
             axes = new int[]
@@ -682,6 +693,49 @@ namespace BTP
                             };
             StartPeriodicOperation();
             StartPositionUpdates();
+        }
+
+        // Fabion: автозапуск шлюза. Ищется в папке serv рядом с программой (tcp_to_udp_fabion.exe или другой exe шлюза),
+        // запускается с рабочей папкой serv (там его settings_printer.json). Если шлюз уже запущен — второй не запускается.
+        // Запущенный нами шлюз закрывается вместе с программой.
+        static System.Diagnostics.Process gatewayProc;
+        bool StartGatewayIfNeeded()
+        {
+            try
+            {
+                var dir = Path.Combine(Application.StartupPath, "serv");
+                if (!Directory.Exists(dir)) { Console.WriteLine("Шлюз: папки " + dir + " нет — запустите шлюз вручную"); return false; }
+                var exes = Directory.GetFiles(dir, "*.exe");
+                var exe = exes.FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals("tcp_to_udp_fabion", StringComparison.OrdinalIgnoreCase))
+                       ?? exes.FirstOrDefault(f => Path.GetFileName(f).IndexOf("tcp_to_udp", StringComparison.OrdinalIgnoreCase) >= 0)
+                       ?? exes.FirstOrDefault(f => !Path.GetFileName(f).Equals("createdump.exe", StringComparison.OrdinalIgnoreCase));
+                if (exe == null) { Console.WriteLine("Шлюз: в " + dir + " нет exe"); return false; }
+                var name = Path.GetFileNameWithoutExtension(exe);
+                if (System.Diagnostics.Process.GetProcessesByName(name).Length > 0) { Console.WriteLine("Шлюз уже запущен"); return false; }
+                gatewayProc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = exe,
+                    WorkingDirectory = dir,
+                    UseShellExecute = true,
+                    WindowStyle = System.Diagnostics.ProcessWindowStyle.Minimized,   // консоль шлюза — свёрнута, сообщения в ней остаются
+                });
+                Console.WriteLine("Шлюз запущен: " + exe);
+                return gatewayProc != null;
+            }
+            catch (Exception ex) { Console.WriteLine("Шлюз: не удалось запустить — " + ex.Message); return false; }
+        }
+        static void StopGateway()
+        {
+            var p = gatewayProc;
+            gatewayProc = null;
+            if (p == null) return;
+            try
+            {
+                if (p.HasExited) return;
+                p.CloseMainWindow();
+                if (!p.WaitForExit(2000)) p.Kill();
+            }
+            catch { }
         }
 
         // Fabion: координаты в окне «Ручной» — ~100 раз в секунду (отдельно от опроса состояния 10 Гц)
@@ -1115,6 +1169,8 @@ namespace BTP
         {
             ConnectionData.Value.stopAutoPos();
             ConnectionData.Value?.device.sendCommand("M29");
+            if (gatewayProc != null) Thread.Sleep(300);   // дать уйти последним командам
+            StopGateway();   // шлюз, запущенный программой, закрывается вместе с ней
             /* try
              {
 
